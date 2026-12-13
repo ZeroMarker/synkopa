@@ -249,6 +249,7 @@ export function createCommandBackend({ invoke, listen }: CommandTransport, platf
     updateInstall: () => invoke('update_install'),
     updateSetAuto: on => invoke('update_set_auto', { on }),
     netIgnoreCertErrors: () => invoke('net_ignore_cert_errors'),
+    coverThumb: path => invoke('cover_thumb', { path }),
     metaDefaults: () => invoke('meta_defaults'),
     setMetaDefaults: meta => invoke('set_meta_defaults', { meta }),
     globalMidiMaps: () => invoke('global_midi_maps'),
