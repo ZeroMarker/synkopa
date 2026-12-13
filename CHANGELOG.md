@@ -4,7 +4,16 @@ What changed in each release of Synkopa (called WAVE up to 0.9.21). The newest v
 shown in the app after an update and is published as the release notes (see
 `docs/releasing.md`). Write for musicians: what you can do now, not how it works inside.
 
-## Unreleased
+## 0.9.57 — 2026-12-13
+
+### Added
+
+- **Vocoder.** A new effect that makes a voice (or a drum loop) speak through a synth, choir pad or talkbox. It works straight away with its built-in carrier, which follows the song's key, or takes your own synth chords through a sidechain. Choose a zero-latency filterbank (8–32 bands) or a smooth LPC talkbox, and drag inside its display to shift the formant and tilt.
+- **Transport from your MIDI controller.** File → MIDI mappings… → Transport lets you learn hardware buttons for Play/Stop, Record and Loop. The assignments work in every project, and ready-made profiles fill them in for the Nektar Impact LX+ and Korg nanoKONTROL2.
+- **Cover art in MP3 exports.** Export → More → Cover image adds a JPEG or PNG front cover to the MP3 mix, shown by players, phones and file browsers. Each project remembers its own cover. From the command line: `render --out song.mp3 --cover art.jpg`.
+- **Reorder mixer inserts.** Drag a Mixer strip by its name to move it, or press Alt+← / → (as in FL Studio); the strip menu also has Move left / Move right. Effects, sends and routing move with the insert, and each move is one undo step.
+- **Default creator and license.** Tick "Use creator and license for new projects" in File → Project info, and every new project starts with them, so only the title is left to type.
+- The Piano Roll's keys light up while you hold keys on your MIDI controller, even when recording is off.
 
 ### Changed
 
@@ -13,6 +22,9 @@ shown in the app after an update and is published as the release notes (see
 ### Fixed
 
 - On Linux, Windows plugins loaded through yabridge now take mouse clicks where the pointer is. Their editors used to react as if the pointer were lower by the height of the title bar, and further off after the window was moved.
+- On Windows, playback no longer crackles when every CPU core is busy: the audio threads now run at the system's "Pro Audio" priority.
+- On Linux, the AppImage is smooth again: it now draws the window on the graphics card instead of the CPU, as the .deb does.
+- Large projects with many audio clips and long patterns update their track and pattern icons faster.
 
 ## 0.9.56 — 2026-12-12
 
