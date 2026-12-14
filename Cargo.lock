@@ -6397,10 +6397,12 @@ dependencies = [
 name = "wave-plugin-scan"
 version = "0.4.0"
 dependencies = [
+ "libc",
  "log",
  "parking_lot",
  "serde",
  "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6528,6 +6530,13 @@ dependencies = [
  "wave-plugin-windows",
  "windows-sys 0.61.2",
  "x11rb",
+]
+
+[[package]]
+name = "wave-vst3-fixture"
+version = "0.4.0"
+dependencies = [
+ "vst3",
 ]
 
 [[package]]
