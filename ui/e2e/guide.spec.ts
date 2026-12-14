@@ -18,6 +18,8 @@ base('guided Trap: fill the drums, click the four 808 steps, draw a melody that 
   await page.getByTestId('guide-genre-trap').click();
   const coach = page.locator('.gcoach');
   await expect(coach.getByRole('heading', { name: 'Drums' })).toBeVisible();
+  await expect(page.getByTestId('guide-play')).toHaveText('Stop');
+  await expect(coach.locator('progress')).toHaveAttribute('value', '0');
   await coach.getByRole('button', { name: 'Fill the beat for me' }).click();
 
   // the fill leaves the 808 to the user: its task is the one still open
@@ -36,7 +38,7 @@ base('guided Trap: fill the drums, click the four 808 steps, draw a melody that 
   await expect(coach.locator('.gtasks li', { hasText: '808' })).toHaveClass(/done/);
 
   await page.getByTestId('guide-next').click();
-  await expect(coach.getByRole('heading', { name: 'Melody' })).toBeVisible();
+  await expect(coach.getByRole('heading', { name: 'Melody' })).toBeFocused();
   await expect(coach).toContainText('Added for you: Pad Dark');
   await expect(coach).toContainText('Guide mode only: notes snap to C minor and stay inside the 4-bar loop');
 
@@ -50,4 +52,56 @@ base('guided Trap: fill the drums, click the four 808 steps, draw a melody that 
     expect(C_MINOR.has(((n.p ?? 60) % 12 + 12) % 12), `pitch ${n.p}`).toBe(true);
     expect(n.step + n.len).toBeLessThanOrEqual(64);
   }
+});
+
+base('guided start separates the studio shortcuts and keeps navigation reversible', async ({ page }) => {
+  await page.goto('/');
+  const welcome = page.getByRole('dialog', { name: 'Make your first beat' });
+  await expect(welcome.getByRole('button', { name: 'Full studio' })).toHaveCount(1);
+  await expect(welcome.getByRole('button', { name: 'Open demo project' })).toBeVisible();
+  await page.getByTestId('guide-genre-lofi').click();
+  const coach = page.locator('.gcoach');
+  await expect(coach.locator('.gcurrent')).toContainText('Kick');
+  await coach.locator('summary').click();
+  await expect(coach.locator('.gtasks li.cur')).toBeVisible();
+  await page.getByTestId('guide-next').click();
+  await expect(coach.getByRole('heading', { name: 'Melody' })).toBeFocused();
+  await coach.getByRole('button', { name: 'Back' }).click();
+  await expect(coach.getByRole('heading', { name: 'Drums' })).toBeVisible();
+  await page.locator('.gstep').last().click();
+  await expect(coach.getByRole('button', { name: 'Open Export' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await coach.getByRole('button', { name: 'Open Export' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+base('guided Trap brings the next numbered hit into view on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 760, height: 640 });
+  await page.goto('/');
+  await page.getByTestId('guide-genre-trap').click();
+  const rack = page.locator('.gwork .rackgrid');
+  const row = await centre(page.getByRole('button', { name: 'Select Kick' }));
+  const thumb = rack.locator('.hbar > div');
+  const grid = (await rack.boundingBox())!;
+  const hits = await page.evaluate(async () => {
+    const pattern = '/src/lib/pattern.ts', state = '/src/state/pattern.ts';
+    const { stepX, gridW } = await import(/* @vite-ignore */ pattern);
+    const cw = (await import(/* @vite-ignore */ state)).stepW();
+    return { total: gridW(32, cw), centres: [0, 9, 16, 30].map(step => stepX(step, cw) + cw / 2) as number[] };
+  });
+  const offset = async () => parseFloat(await thumb.evaluate(el => el.style.left)) * hits.total / grid.width;
+  for (const centre of hits.centres) {
+    await expect.poll(async () => centre - await offset()).toBeLessThan(grid.width);
+    await page.mouse.click(grid.x + centre - await offset(), row.y);
+  }
+  await expect(page.locator('.gcurrent')).toContainText('Clap');
+  await expect.poll(offset).toBeLessThan(90);
+});
+
+base('the demo play shortcut opens the arranged song in playback', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open and play demo project' }).click();
+  await expect(page.getByRole('menubar')).toBeVisible();
+  await expect.poll(async () => (await engine(page)).transport.playing).toBe(true);
+  expect((await engine(page)).project.bpm).toBe(91);
 });
