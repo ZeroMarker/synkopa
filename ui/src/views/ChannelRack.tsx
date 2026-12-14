@@ -439,6 +439,21 @@ function Rack(props: { z: number; docked?: boolean }) {
     const sx = e.clientX, x0 = scroll().x, G = geo(), k = gridW(G.steps, G.cw) / size().w;
     track(ev => setScroll(s => ({ ...s, x: clamp(x0 + (ev.clientX - sx) * k, 0, maxScroll().x) })), null, 'grabbing');
   };
+  /** Phone view: a wide bar beside the rows (a finger on the grid paints steps, and the names
+   *  are a small target to swipe). */
+  const vbar = () => { const m = maxScroll(), h = size().h; if (!m.y || !h) return null; const total = h + m.y; return { top: scroll().y / total * h, height: Math.max(40, h / total * h) }; };
+  const vbarDown = (e: PointerEvent) => {
+    e.preventDefault(); e.stopPropagation();
+    const b = vbar(); if (!b) return;
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), h = size().h, m = maxScroll().y;
+    // the track beside the thumb: the thumb's middle jumps there, then follows the finger
+    const toY = (top: number) => clamp(top / Math.max(1, h - b.height) * m, 0, m);
+    const onThumb = e.clientY - r.top >= b.top && e.clientY - r.top <= b.top + b.height;
+    const grab = onThumb ? e.clientY - r.top - b.top : b.height / 2;
+    const move = (ev: PointerEvent) => setScroll(s => ({ ...s, y: toY(ev.clientY - r.top - grab) }));
+    if (!onThumb) move(e);
+    track(move, null, 'grabbing');
+  };
   const swingG: { g: Gesture | null } = { g: null };
   const applySwing = (v: number, mode: 'begin' | 'move' | 'end' | 'set' | 'wheel') => {
     const op = patOp(pt(), { swing: Math.round(clamp(v, 0, 100)) / 100 });
@@ -743,6 +758,11 @@ function Rack(props: { z: number; docked?: boolean }) {
               <For each={chans()} keyed={c => c.id}>{c => <SelLight c={c()} />}</For>
             </div>
           </div>
+          <Show when={isMobile() && vbar()}>{b => (
+            <div class="rackvbar" role="scrollbar" aria-orientation="vertical" aria-label={t('b.rk.scrollRows')} onPointerDown={vbarDown}>
+              <div style={{ top: b().top + 'px', height: b().height + 'px' }} />
+            </div>
+          )}</Show>
           <Show when={moveSlot() != null}>
             <div class="rack-move-line" style={{ transform: `translateY(${moveSlot()! * RACK_ROW - scroll().y}px)` }} />
           </Show>
@@ -807,7 +827,8 @@ function ChanRow(props: { c: Channel; onMenu: (c: Channel, e: MouseEvent) => voi
   const volT = () => ({ kind: 'chanVol' as const, id: c().id }), panT = () => ({ kind: 'chanPan' as const, id: c().id });
   const panOp = (v: number) => chanOp(live(), { pan: Math.round(clamp(v * 2 - 1, -1, 1) * 100) / 100 });
   // the phone view has no channel window: a tap picks the channel and plays its sound
-  const nameTap = () => { if (!isMobile() || panMoved) return; selectChannel(c().id); audition(c().id, undefined, 0.8, true); };
+  // phone view: a tap opens the channel's window over the whole screen (FL: a click on the name opens it)
+  const nameTap = () => { if (!isMobile() || panMoved) return; selectChannel(c().id); toggleChannelWindow(c().id); };
   const nameDown = (e: PointerEvent) => {
     if (e.button === 2) { e.stopPropagation(); props.onMenu(c(), e); return; }
     if (e.button !== 0 || isMobile()) return; // the phone view acts on the tap (nameTap): a swipe on a name scrolls the list
