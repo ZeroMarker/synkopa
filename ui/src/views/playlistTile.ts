@@ -1,7 +1,7 @@
 // The playlist canvases are tiles in grid (content) coordinates, a margin larger than the
 // view: the browser scrolls them on the compositor together with the lane headers, so a
 // scroll step needs no redraw and never shows the grid a frame behind the DOM. When the view
-// nears a tile edge the tile is re-centred: the pixels it already has are shifted (blit) and
+// nears a tile edge the tile moves ahead: the pixels it already has are shifted (blit) and
 // only the newly exposed strips are drawn.
 
 export interface Tile { x: number; y: number; w: number; h: number }
@@ -55,7 +55,11 @@ export function planTile(prev: Tile | null, sx: number, sy: number, vw: number, 
     (s >= p + m / 3 || p <= 0) && (s + v <= p + size - m / 3 || p + size >= total - 0.5);
   const okX = okAxis(prev.x, w, sx, vw, mx, gw), okY = okAxis(prev.y, h, sy, vh, my, gh);
   if (okX && okY) return { tile: prev, full: false, dx: 0, dy: 0, strips: [] };
-  const x = okX ? prev.x : place(sx, mx, w, gw), y = okY ? prev.y : place(sy, my, h, gh);
+  // Keep horizontal strips narrow (they cut through all visible tracks).
+  // Vertically leave more room ahead to avoid shifting at every wheel step.
+  const x = okX ? prev.x : place(sx, mx, w, gw);
+  const behind = sy < prev.y + my / 3 ? h - vh - my / 2 : my / 2;
+  const y = okY ? prev.y : place(sy, behind, h, gh);
   const dx = prev.x - x, dy = prev.y - y;
   if (Math.abs(dx) >= w || Math.abs(dy) >= h) return { ...fresh(), tile: { x, y, w, h } };
   const strips: Rect[] = [];
@@ -82,6 +86,8 @@ export function followScroll(x: number, sl: number, view: number): number {
   return sl;
 }
 
+export const MAX_DAMAGE_RECTS = 48;
+
 /**
  * The damaged boxes (grid coordinates) that fall on `tile`, as tile-local rects on whole device
  * pixels (so a repaint clipped to one never blends into its neighbours), overlapping ones merged.
@@ -96,7 +102,7 @@ export function damageRects(damage: readonly Rect[], tile: Tile, dpr: number): R
     const a = Math.floor((x0 - tile.x) * dpr) / dpr, b = Math.floor((y0 - tile.y) * dpr) / dpr;
     out.push({ x: a, y: b, w: Math.ceil((x1 - tile.x) * dpr) / dpr - a, h: Math.ceil((y1 - tile.y) * dpr) / dpr - b });
   }
-  if (out.length > 48) return null;
+  if (out.length > MAX_DAMAGE_RECTS) return null;
   const merged = mergeRects(out);
   let area = 0;
   for (const r of merged) area += r.w * r.h;

@@ -3,7 +3,8 @@
 // no DOM, no backend, exactly the seam the refactor (deep-5) was after.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Channel, Note, Op, Pattern } from '../../api/types';
-import { noteAt, noteWidth } from '../../lib/pattern';
+import { rollNotes } from './notes';
+import { noteWidth } from '../../lib/pattern';
 import { MAX_STEP } from '../../lib/rollEdit';
 import { chordPitches } from '../../lib/transforms';
 import { rollDown, rollMove } from './grid';
@@ -63,13 +64,13 @@ function makeCtx(notes: Note[], tool: Tool = 'draw') {
     pt: () => pat,
     ch: () => CH,
     notes: () => live,
-    chanNotes: () => live.map((n, i) => ({ n, i })).filter(x => x.n.ch === CH.id),
+    chanNotes: () => rollNotes(live, CH).own,
     chans: () => new Map([[CH.id, CH]]),
     geo: () => GEO,
     snap: () => 1,
-    hit: (s, k) => noteAt(live, CH.id, CH, s, k, GEO.pps),
+    hit: (s, k) => rollNotes(live, CH).hit(s, k, GEO.pps),
     edgeHit: (i, x) => onNoteEdge(x, GEO.kw + live[i].step * GEO.pps, noteWidth(live[i], GEO.pps)),
-    edgeAfter: (k, x) => noteEndNear(live, CH.id, CH, k, x, s => GEO.kw + s * GEO.pps, GEO.pps),
+    edgeAfter: (k, x) => noteEndNear(rollNotes(live, CH).row(k), x, s => GEO.kw + s * GEO.pps, GEO.pps),
     ghostAt: (s, k) => {
       for (let i = live.length - 1; i >= 0; i--) {
         const n = live[i]; if (n.ch === CH.id) continue;
@@ -316,6 +317,17 @@ describe('Shift-draw on empty grid (Draw tool, FL)', () => {
     down(c, 0, at(20.4, 64));
     c.drag()?.up(mv(c, at(20.4, 64)));
     expect(c.live[1]).toMatchObject({ step: 20, len: 5, p: 64 });
+  });
+
+  it('remembers a one-step Shift drag without writing the same note twice', () => {
+    const c = makeCtx([]);
+    down(c, 0, at(4.4, 60), { shift: true });
+    c.drag()?.move(mv(c, at(4.8, 60)));
+    c.drag()?.up(mv(c, at(4.8, 60)));
+    expect(c.rec.gestures[0].opss).toHaveLength(1);
+    down(c, 0, at(20.4, 64));
+    c.drag()?.up(mv(c, at(20.4, 64)));
+    expect(c.live[1]).toMatchObject({ len: 1, p: 64 });
   });
 
   it('Shift+click (no drag) leaves a one-step note and leaves the last length alone', () => {
@@ -806,4 +818,13 @@ describe('Alt+M / Alt+Shift+M on notes (muteNotes)', () => {
     expect(r).toMatchObject({ on: false, changed: 1 });
     expect(r.notes[0]).toBe(ns[0]);
   });
+});
+
+it('only sends note moves when the snapped time or key changes, including a return to the start', () => {
+  const c = makeCtx([note(4, 60)]);
+  down(c, 0, at(5, 60));
+  for (const x of [6, 6.1, 6.3]) c.drag()?.move(mv(c, at(x, 60)));
+  c.drag()?.move(mv(c, at(6.3, 61)));
+  c.drag()?.move(mv(c, at(5, 60)));
+  expect(c.rec.gestures[0].opss.map(([n]) => [n.step, n.p])).toEqual([[5, 60], [5, 61], [4, 60]]);
 });

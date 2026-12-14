@@ -16,7 +16,6 @@ import { delayMs, loopGain } from '../lib/delay';
 import { loopPos, loopSpan, type BeatRange } from '../lib/patLoop';
 import { patTakeNotes, type PlayedNote } from '../lib/patTake';
 import type { Backend, EventMap, OsDropEvent, PluginChan, PluginStrip } from './backend';
-import type { Json } from '../lib/projectEq';
 import { encodeFrame, SCOPE_LEN, SPEC_BANDS, type EncFx } from './telemetry';
 import { BUILTIN, demoProject, emptyProject, mockCatalog, sketchProject } from './mockData';
 import { FACTORY_FILES, FACTORY_KIT, FACTORY_LISTED_FILES, factoryFile, LIB_SCHEME, libPath } from '../lib/factory';
@@ -28,7 +27,7 @@ import { chordName, chordsIn, keyUsesFlats, simpleQuality, voiceChord } from '..
 import { findChordLoops, fitBars, nameChordLoops } from '../lib/chordLoops';
 import { projectEq } from '../lib/projectEq';
 import { LINEAR_CURVE, mapVelocity, sanitizeCurve } from '../lib/velocityCurve';
-import { applyAll, cleanMeta, stripClipDefaults } from '../lib/applyOps';
+import { applyAll, applyOp, cleanMeta, copyProject, stripClipDefaults } from '../lib/applyOps';
 import { barOf, loops16Of, stripPatternDefaults } from '../lib/pattern';
 import { barAt, barBeatsAt, beatAtBar, compiledSig, type SigPoint } from '../lib/signatures';
 import { landTakes, takeEnd } from '../lib/comp';
@@ -77,6 +76,24 @@ import { candidate, rank, unambiguous } from '../lib/relink';
 
 const TC = ['#4f8ef7', '#5aa9e6', '#69c3d6', '#47b8a8', '#5fbf8a', '#7c8cf8', '#e0a44a', '#9a8cf0', '#d9678f', '#8b93a1'];
 const BAND_F = new Float32Array(SPEC_BANDS).map((_, k) => 20 * Math.pow(1000, k / (SPEC_BANDS - 1)));
+/** A transient frame never goes on the undo stack. beginGesture already owns a deep
+ * snapshot. Copy just what applyOp can change here, keeping a failed frame atomic. */
+function gestureFrame(prev: Project, ops: Op[]): Project {
+  if (ops.length !== 1) return applyAll(prev, ops);
+  const op = ops[0];
+  if (op.op !== 'putClips' && op.op !== 'putPattern') return applyAll(prev, ops);
+  // putClips replaces slots. A resized pattern can also change the length of its clips.
+  const next = { ...prev, clips: prev.clips.slice() };
+  if (op.op === 'putPattern') {
+    next.patterns = prev.patterns.slice();
+    next.clips.forEach((c, i) => {
+      if (c.kind === 'pat' && c.ref === op.pattern.id) next.clips[i] = { ...c };
+    });
+  }
+  applyOp(next, op);
+  return next;
+}
+
 const delay = (ms = 0) => new Promise<void>(r => setTimeout(r, ms));
 /** The stem model download (crates/stems `MODEL_BYTES`). */
 const MOCK_CHORD_MODEL_BYTES = 17_080_550;
@@ -366,10 +383,10 @@ export class MockBackend implements Backend {
   // ---------- state ----------
   private dto(): StateDto {
     this.pruneCcAnchors();
-    return structuredClone({ project: this.p, revision: this.revision, canUndo: this.undoStack.length > 0, canRedo: this.redoStack.length > 0,
+    return { project: copyProject(this.p), ...structuredClone({ revision: this.revision, canUndo: this.undoStack.length > 0, canRedo: this.redoStack.length > 0,
       undoLabel: this.undoStack.at(-1)?.label ?? null, redoLabel: this.redoStack.at(-1)?.label ?? null,
       transport: this.tr, path: this.path, dirty: this.revision !== this.savedRev, replacedAt: this.replacedAt, audition: this.liveAudition(), missing: this.missing(), fxErrors: this.fxErrors(),
-      overriddenAutos: [...this.overriddenAutos].sort((a, b) => a - b) });
+      overriddenAutos: [...this.overriddenAutos].sort((a, b) => a - b) }) };
   }
   /**
    * Like the engine's `fx_errors`: LV2 slots whose plugin is not "installed" here, or cannot run, and plugin
@@ -440,8 +457,8 @@ export class MockBackend implements Backend {
     }
     const prev = this.p;
     if (opts?.ifRevision != null && opts.ifRevision !== this.revision) throw new Error(`${ERR_REVISION_CONFLICT} project changed`);
-    const next = applyAll(prev, ops); // throws (rejects) on an invalid batch
-    if (projectEq(prev as unknown as Json, next as unknown as Json)) {
+    const next = opts?.transient && this.gesture ? gestureFrame(prev, ops) : applyAll(prev, ops);
+    if (projectEq(prev, next)) {
       // like the engine (engine.rs apply): an unchanged batch is not an edit — no undo
       // step, no revision, no state event
       return { revision: this.revision };
@@ -450,14 +467,14 @@ export class MockBackend implements Backend {
     // like the engine (engine.rs only_track_heights): lane heights are view state — no undo step, and
     // the history takes the new heights so undoing an older edit keeps the lanes as they are now
     const heightsOnly = ops.every(op => op.op === 'putTrack') && prev.tracks.length === next.tracks.length
-      && prev.tracks.every((t, i) => projectEq({ ...t, h: next.tracks[i].h } as unknown as Json, next.tracks[i] as unknown as Json));
+      && prev.tracks.every((t, i) => projectEq({ ...t, h: next.tracks[i].h }, next.tracks[i]));
     if (heightsOnly) {
       // only the lanes that changed, and only into the same track (ids stay with their slots when lanes
       // swap): like the engine (carry_height) the history is walked from now, nearest state first, and the
       // carry stops where the lane at that id became another track (a rename keeps it the same track)
       const changed = next.tracks.filter((t, i) => prev.tracks[i].h !== t.h);
       const sameLane = (a: Track, b: Track) => a.name === b.name
-        || projectEq({ ...a, name: b.name, h: b.h } as unknown as Json, b as unknown as Json);
+        || projectEq({ ...a, name: b.name, h: b.h }, b);
       const carry = (states: { p: Project; label?: string }[]) => {
         for (const now of changed) {
           let last: Track = now;
@@ -482,15 +499,16 @@ export class MockBackend implements Backend {
     else { this.pushUndo(prev, opts?.label); this.changed(); }
     return { revision: this.revision };
   }
-  async beginGesture(label?: string) { this.gesture = structuredClone(this.p); this.gestureLabel = label; }
+  async beginGesture(label?: string) { this.gesture = copyProject(this.p); this.gestureLabel = label; }
   async endGesture() {
     const g = this.gesture; this.gesture = null;
     const unreported = this.gestureUnreported; this.gestureUnreported = false;
-    if (g && JSON.stringify(g) !== JSON.stringify(this.p)) {
+    if (g && !projectEq(g, this.p)) {
       this.pushUndo(g, this.gestureLabel);
       this.gestureLabel = undefined;
       // pitch edits are rendered offline at the end of a gesture: the state event comes after the render
-      const tuned = this.p.clips.some(c => { const o = g.clips.find(x => x.id === c.id); return JSON.stringify(o?.tune ?? null) !== JSON.stringify(c.tune ?? null); });
+      const oldTune = new Map(g.clips.filter(c => c.tune).map(c => [c.id, c.tune]));
+      const tuned = this.p.clips.some(c => !projectEq(oldTune.get(c.id) ?? null, c.tune ?? null));
       if (tuned) { this.revision++; this.renderReady = performance.now() + 380; setTimeout(() => this.emit('state', this.dto()), 380); } else this.changed();
     } else if (g && unreported) {
       // like the engine (end_gesture, gesture_unreported): nothing to undo — dragged and back, or lane

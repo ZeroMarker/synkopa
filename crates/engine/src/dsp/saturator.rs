@@ -338,10 +338,14 @@ impl Shaper {
             if !self.primed {
                 // the operating point silence leaves (a parked chain wakes up identically)
                 self.x1 = s.bias as f64;
+                // Seed the cached offset at rest too. Otherwise the first small
+                // input after parking can bypass the bias deadband below.
+                self.bq = s.bias;
+            } else {
+                self.bq = b;
             }
             self.f1 = c.big_f(self.x1);
-            self.fb = c.f(b as f64);
-            self.bq = b;
+            self.fb = c.f(self.bq as f64);
             self.gen = s.gen;
             self.primed = true;
         }
@@ -356,8 +360,9 @@ impl Shaper {
             c.f(xin)
         };
         self.x1 = xin;
-        // the operating point moves slowly: refresh f(bias) only when it has moved
-        if (b - self.bq).abs() > 2e-5 || (self.env == 0.0 && b != self.bq) {
+        // Refresh at rest even within the deadband. A tiny filter residue can
+        // keep the envelope nonzero long after the bias has settled exactly.
+        if (b - self.bq).abs() > 2e-5 || (b == s.bias && b != self.bq) {
             self.fb = c.f(b as f64);
             self.bq = b;
         }
@@ -1159,6 +1164,31 @@ mod tests {
             im += s as f64 * ph.sin();
         }
         ((re * re + im * im).sqrt() * 2.0 / y.len() as f64) as f32
+    }
+
+    #[test]
+    fn parking_matches_silence_with_or_without_filter_residue() {
+        let sk = ShapeK {
+            curve: Curve { wt: 1.0, k: 1.0, ..Default::default() },
+            bias: 0.06,
+            benv: 0.22,
+            ka: 0.004,
+            kr: 0.001,
+            adaa: true,
+            ..Default::default()
+        };
+        for residue in [0.0, 1e-17] {
+            let mut running = Shaper::default();
+            running.tick(0.5, &sk);
+            for _ in 0..60_000 {
+                running.tick(residue, &sk);
+            }
+            assert_eq!(running.env > 0.0, residue > 0.0);
+            let mut parked = Shaper::default();
+            for x in [0.01, 0.02, -0.02, 0.1] {
+                assert_eq!(parked.tick(x, &sk), running.tick(x, &sk));
+            }
+        }
     }
 
     #[test]

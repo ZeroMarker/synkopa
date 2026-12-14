@@ -7,11 +7,11 @@ import { t as tl } from '../lib/i18n';
 import { createMemo, For, Show } from 'solid-js';
 import { createSignal, effect, onCleanup, onMount, watch } from '../lib/reactive';
 import { InstIcon, laneAutoIcons, trackIcon } from '../ui/instIcons';
-import { VOL_UNITY, type Automation, type AutoPoint, type Channel, type Clip, type Comp, type CurveShape, type Id, type Marker, type Op, type Take, type Track } from '../api/types';
+import { VOL_UNITY, type Automation, type AutoPoint, type Channel, type Clip, type Comp, type CurveShape, type Id, type Marker, type Op, type Project, type Take, type Track } from '../api/types';
 import { boundaries, boundaryXfade, moveBoundary, setBoundaryXfade, slipTakes, takeAt, takeEnd, toComp, toTimeline, unusedTakes, usedBeats, writeRange } from '../lib/comp';
 import * as CA from '../state/comp';
 import { compById, LANE_H, takeRow, type TakeRow } from '../state/comp';
-import { clampMove, DEFAULT_TRACK_HEIGHT, markersAtTransients, MIN_CLIP_LEN, moveClips, moveWarp, newClip, newTrack, paintCells, pinWarp, quantizeWarp, snapWarpTime, placeClipCopy, removeWarp, resizeClip, resizeClips, sliceAcross, slipClips, slipRange, stackPatternClips, stretchClip, stretchClips, sharedSound, TOTAL, warpActive, warpDragBounds, warpedFrom } from '../lib/clipOps';
+import { clipBounds, copyClip, DEFAULT_TRACK_HEIGHT, markersAtTransients, MIN_CLIP_LEN, moveClips, moveWarp, newClip, newTrack, paintCells, pinWarp, quantizeWarp, snapWarpTime, placeClipCopy, removeWarp, resizeClip, resizeClips, sliceAcross, slipClips, slipRange, stackPatternClips, stretchClip, stretchClips, sharedSound, TOTAL, warpActive, warpDragBounds, warpedFrom } from '../lib/clipOps';
 import { be } from '../api/backend';
 import { clamp, fmtPos, volText } from '../lib/format';
 import { EDGE_MAGNET_PX, edgeIndex, magnetEdge, magnetMove, snapName, snapFloor, snapRes, snapRound } from '../lib/snap';
@@ -33,8 +33,8 @@ import { openAudioMidi } from '../state/audioMidi';
 import { dblCheck, dragCursor, edgeScroller, escCancels, fineMul, panDrag, track } from '../ui/drag';
 import { fitRows, fitSpan, rowsInSpan, zoomScroll, zoomToRange } from '../lib/viewNav';
 import { barsText } from '../lib/pattern';
-import { addFrameTask, fitCanvas, fonts, shiftCanvas } from '../ui/frameLoop';
-import { CLIP_MENU_W, autoClipDeleteLeft, autoClipDeleteRight, drawFades, drawFollowFlash, drawGrid, drawOverlaps, type View } from './playlistDraw';
+import { addFrameTask, fitCanvas, fonts } from '../ui/frameLoop';
+import { CLIP_MENU_W, autoClipDeleteLeft, autoClipDeleteRight, drawFades, drawFollowFlash, drawGrid, drawOverlaps, gridLookups, type View } from './playlistDraw';
 import { FOLLOW_FLASH_MS, followFlash } from '../state/patternFollow';
 import { drawRuler, drawSigChips, rulerCursor, rulerDown as rulerPress, sigHit, RULER_H, type RulerHost } from '../ui/timeRuler';
 import { ZoomScrollbar } from '../ui/ZoomScrollbar';
@@ -42,8 +42,8 @@ import { FitViewButton } from '../ui/FitViewButton';
 import { PlaylistTools } from './PlaylistTools';
 import { playlistRightDown, type PlRightEv } from './playlistRight';
 import type { ZRange } from '../lib/zoomBar';
-import { laneOverlaps } from '../lib/overlaps';
-import { damageRects, followScroll, planTile, snapPx, type Rect, type Tile } from './playlistTile';
+import { OverlapCache } from '../lib/overlaps';
+import { damageRects, MAX_DAMAGE_RECTS, followScroll, planTile, snapPx, type Rect, type Tile } from './playlistTile';
 import { autoDisplay, autoTweak, generateLfo, isAutomated, paramMenu } from '../state/automation';
 import { locateMatches } from '../state/locate';
 import { autoValueText, parseAutoValue, cyclesOf, stairsOf } from '../lib/automation';
@@ -136,7 +136,7 @@ function sameDrawnTrack(a: Track | undefined, b: Track): boolean {
 }
 /** Same for a channel: pattern clips show its notes' rows (kind, root) and an icon (name, instrument), not its knobs. */
 function sameDrawnChannel(a: Channel | undefined, b: Channel): boolean {
-  return !!a && a.name === b.name && a.kind === b.kind && a.root === b.root;
+  return !!a && a.name === b.name && a.kind === b.kind && a.root === b.root && (a.kind !== 'sample' || (b.kind === 'sample' && a.source === b.source));
 }
 
 /** `cb`: a comp region boundary (`bnd` = its index in `boundaries(comp.regions)`). */
@@ -268,13 +268,7 @@ export function Playlist() {
    * repaints a few clips per frame instead of the whole view with every waveform in it.
    */
   let damage: Rect[] = [];
-  /**
-   * Zoom on a view too heavy to repaint within a frame: the tile (drawn at `tileBw` px per beat) is
-   * stretched to the new zoom on the compositor and repainted sharp once the zoom has settled, or
-   * as soon as the stretched tile no longer covers the view or is off by more than 2×. Without it
-   * every wheel step waited for a full paint of all the waveforms in view (a zoom at ~20 fps on a
-   * big song). Where a full paint fits in a frame nothing changes: every step is painted sharp.
-   */
+  // Scale grid and overlay together until zoom settles or the tile no longer covers the view.
   let zoomed = false, stretched = false, tileBw = 0, zoomAt = 0;
   /**
    * A zoom waiting for the next frame: zoom and scroll are applied together right before that
@@ -294,13 +288,9 @@ export function Playlist() {
     scrollEl.scrollLeft = v.x; scrollEl.scrollTop = v.y;
     setScroll({ x: scrollEl.scrollLeft, y: scrollEl.scrollTop });
   };
-  /** Frame intervals after the last full paints (ms): their median says whether a full paint fits in a frame. */
-  const paintGaps: number[] = [];
-  let lastDrawAt = 0, paintedFull = false;
-  const heavyPaint = () => paintGaps.length >= 2 && [...paintGaps].sort((a, b) => a - b)[paintGaps.length >> 1] > 24;
   const ZOOM_SETTLE_MS = 90;
-  /** Bumped when the clip lookups of `drawGrid` (patterns, sources, …) may be stale: not for a clip-only edit. */
-  let lookVer = 0;
+  // Local to this Playlist. Clip moves and scrolling reuse the same source and preview data.
+  let lookups: ReturnType<typeof gridLookups> | undefined;
   /** The icon a lane header shows when its track has none and its name says nothing: its clips' (one pass per arrangement edit). */
   const laneIcons = createMemo((): (string | null)[] => { arrVersion(); return laneAutoIcons(rawOf(S.project)); },
     { equals: (a, b) => a.length === b.length && a.every((x, i) => x === b[i]) });
@@ -334,6 +324,17 @@ export function Playlist() {
     const r = clipBox(c, P);
     if (r) damage.push(r); else dirtyGrid = true;
   };
+  // A move can change stacking badges anywhere on the same lane. Repaint the full
+  // width of affected lanes, even when the moved clip itself is outside the tile.
+  const overlaps = new OverlapCache();
+  const fadeTracks = new Set<number>();
+  const damageMove = (prev: Clip | undefined, next: Clip | undefined, p: Project) => {
+    overlaps.change(prev, next);
+    if (prev) fadeTracks.add(prev.track);
+    if (next) fadeTracks.add(next.track);
+    damageClip(prev, p);
+    damageClip(next, p);
+  };
   // selection: only the clips whose state changed are repainted
   let drawnSel = new Set<Id>();
   effect(() => {
@@ -345,43 +346,54 @@ export function Playlist() {
     if (!changed.length) return;
     if (changed.length > 64) { dirtyGrid = true; return; }
     const P = rawOf(S.project), ids = new Set(changed);
-    for (const c of P.clips) if (ids.has(c.id)) damageClip(c, P);
+    for (const c of P.clips) if (ids.has(c.id)) {
+      damageClip(c, P);
+      if (c.kind === 'audio' || c.kind === 'comp') fadeTracks.add(c.track);
+    }
   });
   /**
    * Patterns edited since the last frame → their length before the edit. A note edit repaints only
    * the clips that show the pattern (their boxes change only when its length does: checked in `draw`,
    * after the edit is applied) instead of every clip in view on each frame of a piano-roll drag.
    */
-  const editedPats = new Map<Id, number>();
+  const editedPats = new Map<Id, number | null>();
   // clip edits: the old and the new box of each clip; pattern edits: the clips of that pattern;
   // edits of fields the grid does not draw (a fader, a channel's knobs): nothing; anything else redraws the view
-  let overlaps: ReturnType<typeof laneOverlaps> | undefined;
   onCleanup(onArrangementChange((ops, before, changedClips) => {
-    overlaps = undefined;
     if (changedClips) {
-      dirtyFade = dirtyOv = true;
-      for (const clip of changedClips) {
-        damageClip(clip.before, before);
-        damageClip(clip.after, before);
-      }
+      dirtyOv = true;
+      for (const clip of changedClips) damageMove(clip.before, clip.after, before);
       return;
     }
-    if (!ops) { dirtyGrid = dirtyFade = dirtyOv = true; lookVer++; editedPats.clear(); return; }
-    let byId: Map<Id, Clip> | null = null;
-    const old = (id: Id) => (byId ??= new Map(before.clips.map(c => [c.id, c]))).get(id);
+    if (!ops) { overlaps.clear(); dirtyGrid = dirtyFade = dirtyOv = true; lookups = undefined; editedPats.clear(); return; }
+    // A single clip drag needs one lookup, not an id table for the entire project.
+    let byId: Map<Id, Clip> | undefined;
+    const change = (id: Id, next?: Clip) => {
+      const prev = byId ? byId.get(id) : before.clips.find(c => c.id === id);
+      damageMove(prev, next, before);
+    };
     for (const op of ops) {
-      if (op.op === 'putClips') { dirtyFade = dirtyOv = true; for (const c of op.clips) { damageClip(old(c.id), before); damageClip(c, before); } }
-      else if (op.op === 'removeClips') { dirtyFade = dirtyOv = true; for (const id of op.ids) damageClip(old(id), before); }
+      if (op.op === 'putClips' || op.op === 'removeClips') {
+        dirtyOv = true;
+        if ((op.op === 'putClips' ? op.clips : op.ids).length > 1 || ops.length > 1)
+          byId ??= new Map(before.clips.map(c => [c.id, c]));
+        if (op.op === 'putClips') for (const c of op.clips) change(c.id, c);
+        else for (const id of op.ids) change(id);
+      }
       else if (op.op === 'putPattern') {
-        lookVer++;
+        lookups = undefined;
         const was = before.patterns.find(x => x.id === op.pattern.id);
         if (!was) continue; // a new pattern: no clip shows it yet
-        if (!editedPats.has(was.id)) editedPats.set(was.id, was.len);
+        // A 4 → 8 → 4 round trip can trim an eight-beat loop. Keep a null
+        // marker once lengths diverge, or a batch hides intermediate lengths.
+        const first = editedPats.get(was.id);
+        if (first === undefined) editedPats.set(was.id, was.len);
+        else if (first !== was.len || ops.length > 1) editedPats.set(was.id, null);
         for (const c of before.clips) if (c.kind === 'pat' && c.ref === was.id) damageClip(c, before);
       }
       else if (op.op === 'putTrack' && sameDrawnTrack(before.tracks.find(x => x.id === op.track.id), op.track)) continue;
-      else if (op.op === 'putChannel' && sameDrawnChannel(before.channels?.find(x => x.id === op.channel.id), op.channel)) continue;
-      else { dirtyGrid = dirtyFade = dirtyOv = true; lookVer++; }
+      else if (op.op === 'putChannel' && op.index == null && sameDrawnChannel(before.channels?.find(x => x.id === op.channel.id), op.channel)) continue;
+      else { overlaps.clear(); dirtyGrid = dirtyFade = dirtyOv = true; lookups = undefined; }
     }
   }));
   watch(() => prefs().clipIcons, () => { dirtyGrid = true; }, { defer: true });
@@ -413,7 +425,7 @@ export function Playlist() {
   /** The grid view of one frame; `at` places it on a region of the tile (tile-local CSS px). */
   const frameView = (): View => ({
     offX: 0, offY: 0, W: 0, H: 0, bw: U.bw, snap: U.snap, spb: 60 / S.project.bpm, tops: tops(), sel: new Set(U.sel), editable: editable(), recArmedBg: S.transport.rec, env: envHover(), autoSel: U.autoSel ? { clip: U.autoSel.clip, idx: [...U.autoSel.idx] } : null,
-    rows: rows().map(r => r && { clip: rawOf(r.clip), comp: rawOf(r.comp) }), laneH: LANE_H, audition: { ...S.audition }, stretching: { ...S.stretching }, missing: { ...S.missing }, compSel: U.compSel ? { ...U.compSel } : null, bndHover: bndHover(), ver: lookVer, compTempo: compTempo(),
+    rows: rows().map(r => r && { clip: rawOf(r.clip), comp: rawOf(r.comp) }), laneH: LANE_H, audition: { ...S.audition }, stretching: { ...S.stretching }, missing: { ...S.missing }, compSel: U.compSel ? { ...U.compSel } : null, bndHover: bndHover(), compTempo: compTempo(),
   });
   const at = (v: View, t: Tile, r: Rect): View => ({ ...v, offX: t.x + r.x, offY: t.y + r.y, W: r.w, H: r.h });
   /** Draws the grid into `r` of the grid canvas only (clipped to whole device pixels: nothing is painted twice). */
@@ -423,7 +435,7 @@ export function Playlist() {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip();
     g.fillStyle = T.grid; g.fillRect(r.x, r.y, r.w, r.h);
-    drawGrid(g, { ...at(v, t, r), orgX: t.x, orgY: t.y, dpr }, rawOf(S.project), rec);
+    drawGrid(g, { ...at(v, t, r), orgX: t.x, orgY: t.y, dpr }, rawOf(S.project), rec, lookups ??= gridLookups(rawOf(S.project)));
     g.restore();
   };
   /**
@@ -431,9 +443,11 @@ export function Playlist() {
    * through a clip's rounded corner antialiases a few levels off a full paint, an edge on the
    * lane background never does.
    */
-  const closeOverClips = (rs: Rect[]): Rect[] => {
+  const closeOverClips = (rs: Rect[], tile: Tile): Rect[] => {
     const P = rawOf(S.project), t = tops(), bw = U.bw;
-    const out = rs.map(r => ({ ...r }));
+    // Only visible damage needs expanding. Large selections already require a full paint.
+    const out = rs.filter(r => r.x < tile.x + tile.w && r.x + r.w > tile.x && r.y < tile.y + tile.h && r.y + r.h > tile.y);
+    if (out.length > MAX_DAMAGE_RECTS || !out.length) return out;
     for (let pass = 0; pass < 4; pass++) {
       let grew = false;
       for (const c of P.clips) {
@@ -465,8 +479,6 @@ export function Playlist() {
   const draw = (now: number) => {
     applyView();
     if (U.mixView) return; // under the Mix view: nothing to paint (following catches up on the way back)
-    if (paintedFull && lastDrawAt) { paintGaps.push(now - lastDrawAt); if (paintGaps.length > 5) paintGaps.shift(); }
-    lastDrawAt = now; paintedFull = false;
     const recActive = recState.active && tele.frame.playing;
     if (recActive && recState.version !== lastRecV) { dirtyGrid = true; lastRecV = recState.version; }
     else if (!recActive && lastRecV !== -1) { dirtyGrid = true; lastRecV = -1; }
@@ -476,8 +488,9 @@ export function Playlist() {
       const P = rawOf(S.project);
       for (const [id, len] of editedPats) {
         const p = P.patterns.find(x => x.id === id);
-        if (!p) { dirtyGrid = dirtyFade = dirtyOv = true; continue; }
+        if (!p) { overlaps.clear(); dirtyGrid = dirtyFade = dirtyOv = true; continue; }
         if (p.len === len) continue;
+        overlaps.clear();
         // its clips followed the new length: their new boxes, the fades and the overview too
         dirtyFade = dirtyOv = true;
         for (const c of P.clips) if (c.kind === 'pat' && c.ref === id) damageClip(c, P);
@@ -489,7 +502,7 @@ export function Playlist() {
     const sx = scrollEl.scrollLeft, sy = scrollEl.scrollTop, W = cw(), H = ch();
     if (zoomed) {
       zoomed = false; zoomAt = now;
-      if (tile && tileBw && !dirtyGrid && heavyPaint()) stretched = true; else dirtyGrid = true;
+      if (tile && tileBw && !dirtyGrid) stretched = true; else dirtyGrid = true;
     }
     if (stretched && tile) {
       const k = U.bw / tileBw, x0 = tile.x * k, x1 = (tile.x + tile.w) * k;
@@ -508,18 +521,22 @@ export function Playlist() {
     }
     const plan = planTile(dirtyGrid ? null : tile, sx, sy, W, H, gridW(), gridH(), dpr);
     const t = plan.tile, moved = !tile || t.x !== tile.x || t.y !== tile.y || t.w !== tile.w || t.h !== tile.h;
-    const rects = plan.full ? [] : damageRects(damage.length ? closeOverClips(damage) : damage, t, dpr);
+    const rects = plan.full ? [] : damageRects(damage.length ? closeOverClips(damage, t) : damage, t, dpr);
     const full = plan.full || rects === null;
     damage = [];
     if (full || moved || rects!.length) {
       const rec = recActive ? recState : null, v = frameView();
       if (full) fitCanvas(gridCv, t.w, t.h);
       const g = gridCv.getContext('2d')!;
-      if (full) { paintGrid(g, v, t, { x: 0, y: 0, w: t.w, h: t.h }, dpr, rec); tileBw = U.bw; paintedFull = true; }
+      if (full) { paintGrid(g, v, t, { x: 0, y: 0, w: t.w, h: t.h }, dpr, rec); tileBw = U.bw; }
       else {
         if (moved) {
-          // shift what is already drawn, then draw only the exposed strips
-          shiftCanvas(gridCv, Math.round(plan.dx * dpr), Math.round(plan.dy * dpr));
+          // The grid is opaque and paintGrid replaces the exposed strips. Use source-over:
+          // Chromium can clear the source before a self-blit with the "copy" operator.
+          g.save();
+          g.resetTransform();
+          g.drawImage(gridCv, Math.round(plan.dx * dpr), Math.round(plan.dy * dpr));
+          g.restore();
           for (const r of plan.strips) paintGrid(g, v, t, r, dpr, rec);
         }
         for (const r of rects!) paintGrid(g, v, t, r, dpr, rec);
@@ -536,21 +553,36 @@ export function Playlist() {
     // clips a pattern-length change resized (#245): the overlay fades their outline out
     const fl = followFlash(), flashK = fl ? 1 - (now - fl.at) / FOLLOW_FLASH_MS : 0;
     if (flashK > 0 || flashOn) { dirtyFade = true; flashOn = flashK > 0; }
-    // fades and the loop range: an overlay, so dragging them repaints no clip
-    if (dirtyFade) {
+    if (dirtyFade || fadeTracks.size) {
+      const P = rawOf(S.project), v = frameView();
+      let y = 0, end = t.h;
+      if (!dirtyFade) {
+        y = t.h; end = 0;
+        for (const i of fadeTracks) {
+          const top = v.tops[i], track = P.tracks[i];
+          if (!track || top == null) { y = 0; end = t.h; break; }
+          y = Math.min(y, Math.max(0, top - t.y));
+          end = Math.max(end, Math.min(t.h, top + track.h - t.y));
+        }
+      }
       dirtyFade = false;
-      fitCanvas(fadeCv, t.w, t.h);
-      const g = fadeCv.getContext('2d')!;
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.clearRect(0, 0, fadeCv.width, fadeCv.height);
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const P = rawOf(S.project);
-      if (P.loop) { g.fillStyle = rgba(T.green, 0.05); g.fillRect(P.loop.a * U.bw - t.x, 0, (P.loop.b - P.loop.a) * U.bw, Math.min(t.h, gridH() - t.y)); }
-      const fv = at(frameView(), t, { x: 0, y: 0, w: t.w, h: t.h });
-      drawFades(g, fv, P);
-      // Stacking is in project coordinates and survives scrolling and zooming.
-      drawOverlaps(g, fv, P, overlaps ??= laneOverlaps(P.clips));
-      if (fl && flashK > 0) drawFollowFlash(g, fv, P, fl.ids, fl.stopped, Math.min(1, flashK * 1.5));
+      fadeTracks.clear();
+      if (end > y) {
+        fitCanvas(fadeCv, t.w, t.h);
+        const g = fadeCv.getContext('2d')!;
+        const a = Math.floor(y * dpr), b = Math.ceil(end * dpr);
+        g.save();
+        g.setTransform(1, 0, 0, 1, 0, a);
+        if (a > 0 || b < fadeCv.height) { g.beginPath(); g.rect(0, 0, fadeCv.width, b - a); g.clip(); }
+        g.clearRect(0, 0, fadeCv.width, b - a);
+        g.scale(dpr, dpr);
+        const fv = at(v, t, { x: 0, y: a / dpr, w: t.w, h: (b - a) / dpr });
+        if (P.loop) { g.fillStyle = rgba(T.green, 0.05); g.fillRect(P.loop.a * U.bw - t.x, 0, (P.loop.b - P.loop.a) * U.bw, Math.min(fv.H, gridH() - fv.offY)); }
+        drawFades(g, fv, P);
+        drawOverlaps(g, fv, P, overlaps.read(P.clips));
+        if (fl && flashK > 0) drawFollowFlash(g, fv, P, fl.ids, fl.stopped, Math.min(1, flashK * 1.5));
+        g.restore();
+      }
     }
     // the ruler is cheap: redrawn whole whenever its tile moves
     if (dirtyRuler || !rulerTile || rulerTile.x !== t.x || rulerTile.w !== t.w) paintRuler(t, dpr);
@@ -979,47 +1011,47 @@ export function Playlist() {
     const g = fresh ?? new Gesture(clone ? tl('a.pl.copyClips') : tl('a.pl.moveClips'));
     const ids = U.sel.includes(clip.id) ? [...U.sel] : [clip.id];
     const idSet = new Set(ids);
-    let orig = plain(S.project.clips.filter(c => idSet.has(c.id)));
-    let lead = clip.id;
+    const clips = rawOf(S.project).clips;
+    let orig = clips.filter(c => idSet.has(c.id)).map(copyClip);
+    const lead = orig.findIndex(c => c.id === clip.id), bounds = clipBounds(orig);
     setU('sel', ids);
     // a clip with others hidden under it ("×N"): say so before the drag reveals them
-    const hidden = laneOverlaps(rawOf(S.project).clips.filter(c => c.track === clip.track)).covers.get(clip.id);
+    const hidden = overlaps.read(rawOf(S.project).clips).covers.get(clip.id);
     if (hidden) say(tl('a.pl.stacked', { n: hidden + 1 }));
     const sx = e.clientX, sy = e.clientY, n = S.project.tracks.length, gx0 = sx - gridLeft();
     const t0 = trackAtYClamped(sy - gridEl.getBoundingClientRect().top);
     // the edges the moved clips stick to: every clip that stays (a copy also sticks to its original)
-    const edges = edgeIndex(clone ? S.project.clips : S.project.clips.filter(c => !idSet.has(c.id)));
+    const edges = edgeIndex(clone ? clips : clips.filter(c => !idSet.has(c.id)));
     let moved = false, lastD = NaN, lastDt = NaN, lastButted = false;
     // an audio clip dragged (not copied) onto the Channel Rack becomes a sampler channel of it there
     const toRack = !clone && clip.kind === 'audio';
-    const overRack = (ev: PointerEvent) => toRack && !!document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.rackbody');
+    const overRack = (ev: PointerEvent) => toRack && !!U.rackWin && !!document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.rackbody');
     const putBack = () => { if (lastD !== 0 || lastDt !== 0) g.update([{ op: 'putClips', clips: orig }]); lastD = 0; lastDt = 0; lastButted = false; };
     trackEdge(ev => {
       if (!moved && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 3) return;
       if (moved && overRack(ev)) {
         // over the rack the clip stays where it was: the drop adds a channel, it moves nothing
-        putBack(); lastD = NaN;
+        putBack();
         say(tl('a.pl.dropToSampler'));
         return;
       }
       if (!moved && clone) {
         const copies = orig.map(c => ({ ...c, id: allocId() }));
-        lead = copies[orig.findIndex(c => c.id === clip.id)].id;
         orig = copies;
         g.update([{ op: 'putClips', clips: copies }]);
         setU('sel', copies.map(c => c.id));
       }
       moved = true;
-      const o = orig.find(c => c.id === lead)!;
+      const o = orig[lead];
       const raw = (ev.clientX - gridLeft() - gx0) / U.bw;
       const dt0 = trackAtYClamped(ev.clientY - gridEl.getBoundingClientRect().top) - t0;
       // an edge a few pixels from a neighbour's edge lands on it, off the grid too (Alt: free);
       // otherwise snap the distance moved, not the start: a clip placed off the grid keeps its offset (as FL Studio does)
       // the tracks the group can really move first: the magnet looks on the tracks the clips land on
-      const dtc = clampMove(orig, 0, dt0, n)[1];
-      const mag = ev.altKey ? null : magnetMove(orig, edges, raw, dtc, EDGE_MAGNET_PX / U.bw);
+      const dt = clamp(dt0, -bounds.top, n - 1 - bounds.bottom);
+      const mag = ev.altKey ? null : magnetMove(orig, edges, raw, dt, EDGE_MAGNET_PX / U.bw);
       const d0 = mag ?? snapAt(raw, ev.altKey);
-      const [d, dt] = clampMove(orig, d0, dtc, n);
+      const d = clamp(d0, -bounds.start, Math.max(0, TOTAL - bounds.end));
       const butted = mag != null && d === mag;
       // most pointer moves land on the same snapped place: nothing to apply, send or repaint
       // (but the magnet taking hold or letting go at the same place is news for the status line)
@@ -1041,6 +1073,13 @@ export function Playlist() {
     }, 'grabbing');
   }
 
+  /** Snapshot the rest of a group in paint order. The lead may be outside the selection. */
+  function dragPeers(lead: Clip, accepts: (c: Clip) => boolean = () => true) {
+    if (U.sel.length < 2 || !U.sel.includes(lead.id)) return [];
+    const selected = new Set(U.sel);
+    return rawOf(S.project).clips.filter(c => c.id !== lead.id && selected.has(c.id) && accepts(c)).map(copyClip);
+  }
+
   function resizeDrag(e: PointerEvent, clip: Clip, edge: 'l' | 'r') {
     if (U.stretchMode) {
       if (clip.kind === 'audio') return stretchDrag(e, clip, edge);
@@ -1055,9 +1094,10 @@ export function Playlist() {
     // the shortest a trim leaves a clip: one grid unit; with Alt (off the grid) a 128th, whatever the zoom
     const minOf = (alt: boolean) => (alt ? MIN_CLIP_LEN : Math.max(MIN_CLIP_LEN, snapRes(U.snap, U.bw) || MIN_CLIP_LEN));
     // the edge of a selected clip trims the whole selection by the same amount (FL / Ableton)
-    const others = U.sel.includes(o.id) ? S.project.clips.filter(c => c.id !== o.id && U.sel.includes(c.id)).map(plain) : [];
+    const others = dragPeers(o);
     // the edge sticks to the edges of the clips that do not change, on its track
-    const edges = edgeIndex(S.project.clips.filter(c => c.track === o.track && c.id !== o.id && !others.some(x => x.id === c.id)));
+    const moving = new Set([o.id, ...others.map(c => c.id)]);
+    const edges = edgeIndex(rawOf(S.project).clips.filter(c => c.track === o.track && !moving.has(c.id)));
     let last = [o, ...others].map(c => c.start + ':' + c.len).join('|'), moved = false;
     trackEdge(ev => {
       if (!moved && Math.abs(ev.clientX - sx) < 3) return; // a click on an edge is not a trim
@@ -1102,9 +1142,8 @@ export function Playlist() {
     const lead = plain(clip), range = slipRange(lead, contentLen(lead));
     if (!range) { say(tl('a.pl.slipNot')); return; }
     if (range[1] - range[0] <= 1e-9) { say(tl('a.pl.slipWhole', { name: srcOf(lead)?.name ?? '' })); return; }
-    const idSet = new Set(ids);
     // the lead first: its offset is what the status line reads
-    const orig = [lead, ...S.project.clips.filter(c => c.id !== lead.id && idSet.has(c.id)).map(plain).filter(canSlip)];
+    const orig = [lead, ...dragPeers(lead, canSlip)];
     const g = new Gesture(tl('a.pl.slipClips'));
     const sx = e.clientX, gx0 = sx - gridLeft();
     let moved = false, cancelled = false, last = orig.map(c => c.offset).join('|');
@@ -1139,7 +1178,7 @@ export function Playlist() {
     const o = plain(clip), sx = e.clientX, gx0 = sx - gridLeft();
     // the shortest a trim leaves a clip: one grid unit; with Alt (off the grid) a 128th, whatever the zoom
     const minOf = (alt: boolean) => (alt ? MIN_CLIP_LEN : Math.max(MIN_CLIP_LEN, snapRes(U.snap, U.bw) || MIN_CLIP_LEN));
-    const others = U.sel.includes(o.id) ? S.project.clips.filter(c => c.id !== o.id && c.kind === 'audio' && U.sel.includes(c.id)).map(plain) : [];
+    const others = dragPeers(o, c => c.kind === 'audio');
     const durOf = (c: Clip) => S.project.sources.find(s => s.id === c.ref)?.dur ?? 0;
     let last = '', moved = false;
     trackEdge(ev => {
@@ -1188,7 +1227,7 @@ export function Playlist() {
     const g = new Gesture(which === 'fi' ? 'Fade in' : 'Fade out');
     const o = plain(clip), sx = e.clientX, spb = 60 / S.project.bpm;
     // a fade handle of a selected clip fades every selected audio clip by the same amount
-    const all = [o, ...(U.sel.includes(o.id) ? S.project.clips.filter(c => c.id !== o.id && U.sel.includes(c.id) && (c.kind === 'audio' || c.kind === 'comp')).map(plain) : [])];
+    const all = [o, ...dragPeers(o, c => c.kind === 'audio' || c.kind === 'comp')];
     let moved = false;
     track(ev => {
       if (!moved && Math.abs(ev.clientX - sx) < 3) return; // a click on the handle is not a fade
@@ -1256,7 +1295,7 @@ export function Playlist() {
       if (ev.type !== 'pointerup') return;
       if (!dragged) { if (id) splitClip(id, b, false); return; }
       if (t0 < 0) return;
-      const cut = sliceAcross(S.project.clips.map(plain), b, t0, t1, allocId);
+      const cut = sliceAcross(rawOf(S.project).clips, b, t0, t1, allocId).map(copyClip);
       if (!cut.length) return;
       commit([{ op: 'putClips', clips: cut }], tl('a.pl.sliceClips'));
       markCuts(cut, b);
