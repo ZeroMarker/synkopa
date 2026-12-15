@@ -550,11 +550,30 @@ pub fn cases() -> Vec<Case> {
         "putChannel marks a channel as a pattern's harmony (the mock keeps the field)",
         vec![Op::PutChannel {
             channel: Channel {
-                harmony_of: Some(2),
+                harmony_of: Some(20),
                 ..chan(Channel::new(33, "Harmony", "#e0a44a", ChannelSrc::Keys { keys: KeysState::default() }))
             },
             index: None,
         }],
+    ));
+    c.push((
+        "main",
+        "removePattern leaves its harmony channel an ordinary channel",
+        vec![
+            Op::PutChannel {
+                channel: Channel {
+                    harmony_of: Some(20),
+                    ..chan(Channel::new(33, "Harmony", "#e0a44a", ChannelSrc::Keys { keys: KeysState::default() }))
+                },
+                index: None,
+            },
+            Op::RemovePattern { id: 20 },
+            // a later edit of the channel, as the UI copies it, is accepted
+            Op::PutChannel {
+                channel: chan(Channel::new(33, "Harmony", "#e0a44a", ChannelSrc::Keys { keys: KeysState::default() })),
+                index: None,
+            },
+        ],
     ));
     c.push((
         "main",
