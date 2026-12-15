@@ -10,7 +10,7 @@ import { clamp, panText, volText, widthText as widText } from '../lib/format';
 import { stripLabel } from '../lib/mixer';
 import { t as tr, tName } from '../lib/i18n';
 import { masterClip, masterClipTip, resetMasterClip } from '../state/masterClip';
-import { channels, routeSelectedChannels, selectedChannels } from '../state/pattern';
+import { routeSelectedChannels, selectedChannels } from '../state/pattern';
 import { followInsert, hideMixer, mixFront, revealed, toggleMixView } from '../state/mixView';
 import { openDockMenu, paneDock, paneHeadDown } from '../state/docking';
 import { findPane } from '../lib/dock';
@@ -22,7 +22,7 @@ import { commit, Gesture, wheelEdit } from '../state/edit';
 import { autoDisplay, autoTweak, autoWheel, isAutomated, isOverridden, noteManualTweak, paramMenu, type Tweak } from '../state/automation';
 import { locateMatches } from '../state/locate';
 import { MiniKnob } from '../ui/Knob';
-import { arrVersion, heardInserts, insName, rawOf, S } from '../state/store';
+import { arrVersion, heardInserts, insName, projVersion, rawOf, S } from '../state/store';
 import { tele } from '../state/telemetry';
 import { detached, openGradient, openMenu, openRename, say, setU, U, type MenuItem } from '../state/ui';
 import { elementAt, query } from '../ui/surfaces';
@@ -344,7 +344,7 @@ function StripFx(props: { m: Insert; full: boolean; rows: number }) {
   );
 }
 
-function Strip(props: { m: Insert; idx: number; full: boolean; routed?: boolean; lay: StripLayout; fxRows: number; sources: string }) {
+function Strip(props: { m: Insert; idx: number; full: boolean; routed?: boolean; lay: StripLayout; fxRows: number; sources: string; icon?: { id: string; name?: string }; sendsHere: boolean }) {
   const m = () => props.m;
   const lay = () => props.lay, wide = () => prefs().mixStrip === 'wide';
   let fl!: HTMLDivElement, fr!: HTMLDivElement, rl!: HTMLDivElement, rr!: HTMLDivElement;
@@ -428,24 +428,12 @@ function Strip(props: { m: Insert; idx: number; full: boolean; routed?: boolean;
   };
   const stop = (e: Event) => e.stopPropagation();
   const label = () => stripLabel(m().name, props.idx);
-  const icon = createMemo(() => {
-    if (!lay().foot || prefs().mixStrip === 'compact') return;
-    const insert = m();
-    if (insert.id === 0) return { id: 'bus' };
-    const track = S.project.tracks.find(t => t.insert === insert.id);
-    if (track?.icon) return { id: track.icon };
-    const named = guessIcon(insert.name);
-    if (named) return { id: named, name: insert.name };
-    const routed = track && trackIcon(track);
-    if (routed) return { id: routed, name: track.name };
-    const channel = channels().find(c => c.insert === insert.id);
-    return channel && { id: channelIcon(channel), name: channel.name };
-  });
+  const icon = () => (!lay().foot || prefs().mixStrip === 'compact' ? undefined : props.icon);
   const rename = (e: MouseEvent) => openRename(e.clientX, e.clientY, m().name, v => A.setInsert(m().id, { name: v }, tr('c.mix.undoName')));
   // a send being dragged over this strip: would it be taken?
   const dropHere = () => { const d = routeDrag(); return d && d.over === m().id && d.from !== m().id ? (canSend(S.project, d.from, m().id) ? 'ok' : 'no') : null; };
   // the selected insert sends here (its targets are marked while its cables are lit)
-  const sendsHere = () => props.full && !!S.project.inserts.find(x => x.id === U.mixSel)?.sends?.some(s => s.to === m().id);
+  const sendsHere = () => props.full && props.sendsHere;
   const portDown = (e: PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault(); e.stopPropagation(); A.selectInsert(m().id);
@@ -801,8 +789,13 @@ export function wheelStrips(row: HTMLElement, e: WheelEvent) {
 function Strips(props: { full: boolean }) {
   let el!: HTMLDivElement;
   const key = props.full ? 'full' : 'dock';
-  const [view, setView] = createSignal({ x: 0, w: window.innerWidth, h: 0 });
-  const sync = () => { stripScroll[key] = el.scrollLeft; if (el.scrollLeft !== view().x || el.clientWidth !== view().w || el.clientHeight !== view().h) setView({ x: el.scrollLeft, w: el.clientWidth, h: el.clientHeight }); };
+  const [view, setView] = createSignal({ x: stripScroll[key], w: window.innerWidth, h: props.full ? Math.max(400, window.innerHeight - 90) : 0 });
+  const updateView = (x: number, w: number, h: number) => {
+    stripScroll[key] = x;
+    const prev = view();
+    if (x !== prev.x || w !== prev.w || h !== prev.h) setView({ x, w, h });
+  };
+  const sync = () => updateView(el.scrollLeft, el.clientWidth, el.clientHeight);
   // the cable lane: always in the maximized Mixer (it is where routing is done); docked and
   // floating while the Show menu's "Cables in docked Mixer" is on — the title bar's Cables chip
   // and Settings flip it too (#437). Docked it asks for room first: below the breakpoint it would
@@ -811,14 +804,20 @@ function Strips(props: { full: boolean }) {
   // the strip row's own height (the Mix view's routing lane is under it; docked, its compact lane)
   const lay = createMemo(() => stripLayout(prefs().mixStrip, view().h && Math.max(1, view().h - (routed() ? (props.full ? LANE_H : LANE_DOCK) : 0)), props.full, stripShow(), routed()), { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   onMount(() => {
-    el.scrollLeft = stripScroll[key];
-    sync();
-    el.addEventListener('scroll', sync, { passive: true });
+    if (stripScroll[key]) el.scrollLeft = stripScroll[key];
+    if (!props.full) sync();
+    const onScroll = () => updateView(el.scrollLeft, view().w, view().h);
+    el.addEventListener('scroll', onScroll, { passive: true });
     const wheel = (e: WheelEvent) => wheelStrips(el, e);
     el.addEventListener('wheel', wheel, { passive: false });
-    const ro = new ResizeObserver(sync); ro.observe(el);
+    const ro = new ResizeObserver(entries => {
+      const r = entries[0]?.contentRect;
+      if (r) updateView(el.scrollLeft, Math.round(r.width), Math.round(r.height));
+      else sync();
+    });
+    ro.observe(el);
     const stop = addFrameTask(meterTask);
-    onCleanup(() => { el.removeEventListener('scroll', sync); el.removeEventListener('wheel', wheel); ro.disconnect(); stop(); });
+    onCleanup(() => { el.removeEventListener('scroll', onScroll); el.removeEventListener('wheel', wheel); ro.disconnect(); stop(); });
   });
   // docked, every strip's effect area is as tall as the longest chain needs (and "+ effect"), up to ten rows
   const fxRows = createMemo(() => Math.min(10, Math.max(3, ...S.project.inserts.map(m => m.fx.length + 1))));
@@ -848,6 +847,36 @@ function Strips(props: { full: boolean }) {
     for (const [id, set] of names) out.set(id, [...set].join(', '));
     return out;
   });
+  // icons per insert: computed once over plain data instead of scanning tracks & channels per strip
+  const iconsByInsert = createMemo((): Map<Id, { id: string; name?: string }> => {
+    projVersion();
+    const p = rawOf(S.project);
+    const trackFor = new Map<Id, typeof p.tracks[number]>();
+    for (const t of p.tracks) if (t.insert != null && !trackFor.has(t.insert)) trackFor.set(t.insert, t);
+    const chanFor = new Map<Id, NonNullable<typeof p.channels>[number]>();
+    for (const c of p.channels ?? []) if (c.insert != null && !chanFor.has(c.insert)) chanFor.set(c.insert, c);
+    const out = new Map<Id, { id: string; name?: string }>();
+    for (const insert of p.inserts) {
+      if (insert.id === 0) { out.set(0, { id: 'bus' }); continue; }
+      const track = trackFor.get(insert.id);
+      if (track?.icon) { out.set(insert.id, { id: track.icon }); continue; }
+      const named = guessIcon(insert.name);
+      if (named) { out.set(insert.id, { id: named, name: insert.name }); continue; }
+      const routed = track && trackIcon(track);
+      if (routed) { out.set(insert.id, { id: routed, name: track.name }); continue; }
+      const channel = chanFor.get(insert.id);
+      if (channel) out.set(insert.id, { id: channelIcon(channel), name: channel.name });
+    }
+    return out;
+  });
+  // targets the selected insert sends to: one lookup instead of scanning all inserts per strip
+  const selSendTargets = createMemo((): Set<Id> => {
+    const out = new Set<Id>();
+    if (!props.full) return out;
+    const sel = S.project.inserts.find(x => x.id === U.mixSel);
+    if (sel?.sends) for (const s of sel.sends) out.add(s.to);
+    return out;
+  });
   // an insert asked for elsewhere (double-click on a window's header, a track's number): scroll its strip into view
   // (a request already shown is not repeated when the row mounts again: it keeps its own scroll)
   let seen = revealed()?.n;
@@ -865,7 +894,7 @@ function Strips(props: { full: boolean }) {
   return (
     <div ref={el} class={['strips', 'sw-' + prefs().mixStrip, { routed: props.full || routed(), noscale: !lay().scale, bare: lay().knobs === 'none', novals: !prefs().mixKnobVals }]} style={{ '--strip-w': stripPx() + 'px' }}>
       <div class="striprow">
-        <For each={S.project.inserts}>{(m, i) => <Show when={near(i())} fallback={<div class="strip" />}><Strip m={m} idx={i()} full={props.full} routed={routed()} lay={lay()} fxRows={fxRows()} sources={sourcesByInsert().get(m.id) ?? ''} /></Show>}</For>
+        <For each={S.project.inserts}>{(m, i) => <Show when={near(i())} fallback={<div class="strip" />}><Strip m={m} idx={i()} full={props.full} routed={routed()} lay={lay()} fxRows={fxRows()} sources={sourcesByInsert().get(m.id) ?? ''} icon={iconsByInsert().get(m.id)} sendsHere={selSendTargets().has(m.id)} /></Show>}</For>
         <button class="addIns" onClick={A.addInsert} title={tr('c.mix.addInsert')}>+</button>
       </div>
       <Show when={routed()}><RouteLane compact={!props.full} scrollX={view().x} /></Show>
