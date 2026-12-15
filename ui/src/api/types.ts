@@ -1436,6 +1436,7 @@ export interface PluginCrashSuspect { format: string; cid: string; name: string;
  */
 export interface PluginParam {
   id: number; name: string; value: number; display: string; def: number;
+  group?: string;
   symbol?: string; real?: number; min?: number; max?: number; unit?: string;
   steps?: number; toggle?: boolean; integer?: boolean; log?: boolean;
   options?: { value: number; label: string }[];
