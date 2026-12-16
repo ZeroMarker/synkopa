@@ -34,7 +34,7 @@ import { closeMenu, openMenu, openRename, say, setU, U, type MenuItem, type Tool
 import { anyTucked } from '../state/winOrder';
 import { checkUpdates, showWhatsNew } from '../state/updates';
 import { toggleMixer, toggleMixView } from '../state/mixView';
-import { dockMenu, resetLayout } from '../state/docking';
+import { dockMenu, resetLayout, toggleHistory } from '../state/docking';
 import { heldLabel, midiFlash, midiHeld, midiStatus } from '../state/midi';
 import { track } from '../ui/drag';
 import { addFrameTask } from '../ui/frameLoop';
@@ -409,6 +409,16 @@ export function Toolbar() {
                 <PanelIcon name="windows" /><span class="cnt mono">{wins()}</span>
               </button>
             </Show>
+            {/* Undo and redo where a pointer user reaches them (they hide when the window narrows;
+                Ctrl+Z / Ctrl+Y work everywhere): the title names the step, like the Edit menu */}
+            <div class="panelstrip">
+              <button class="tbtn icon undobtn" disabled={!S.canUndo} onClick={() => void A.undo()} title={t('a.tb.undoTip')} aria-label={t('a.mn.undo')}>
+                <PanelIcon name="undo" />
+              </button>
+              <button class="tbtn icon redobtn" disabled={!S.canRedo} onClick={() => void A.redo()} title={t('a.tb.redoTip')} aria-label={t('a.mn.redo')}>
+                <PanelIcon name="redo" />
+              </button>
+            </div>
             {/* FL's window buttons: what is open is lit; a click brings a closed (or buried) window back. The Piano
                 roll button opens the selected channel's notes (the last one played or picked), like F7 */}
             <div class="panelstrip">
@@ -427,6 +437,10 @@ export function Toolbar() {
               <button class={['tbtn icon panelbtn', { on: !U.mixMin }]} onClick={toggleMixer} title={t('a.tb.mixerTip')} aria-label={t('a.mn.mixer')} aria-pressed={!U.mixMin ? 'true' : 'false'}>
                 <PanelIcon name="mixer" />
                 <span class="lbl">{t('a.mn.mixer')}</span>
+              </button>
+              <button class={['tbtn icon panelbtn histbtn', { on: U.historyOpen }]} onClick={toggleHistory} title={t('a.tb.historyTip')} aria-label={t('a.mn.history')} aria-pressed={U.historyOpen ? 'true' : 'false'}>
+                <PanelIcon name="history" />
+                <span class="lbl">{t('a.mn.history')}</span>
               </button>
             </div>
             <Show when={midiStatus()?.selected}>
@@ -482,6 +496,12 @@ export function Toolbar() {
     </div>
   );
 }
+
+/** The Edit menu names the step Undo/Redo takes back, and the menu is as wide as its widest row
+ *  (a script's or a controller's label can be a sentence): cap the name, keep the whole text on
+ *  hover, and the history panel lists every full name. */
+const STEP_MAX = 48;
+const stepName = (l: string | null | undefined) => (!l ? undefined : l.length > STEP_MAX ? l.slice(0, STEP_MAX - 1).trimEnd() + '…' : l);
 
 /**
  * The application menus. A press opens one under its title; while one is open, pressing or
@@ -574,8 +594,9 @@ function MenuBar() {
       ...(win ? [{ t: 'sep' } as MenuItem, { t: 'item', label: t('a.mn.exit'), glyph: G.exit, kbd: 'Alt+F4', act: () => void win.close() } as MenuItem] : []),
     ]],
     ['a.mn.edit', () => [
-      { t: 'item', label: S.undoLabel ? `${t('a.mn.undo')}: ${S.undoLabel}` : t('a.mn.undo'), glyph: G.undo, kbd: 'Ctrl+Z', disabled: !S.canUndo, act: () => void A.undo() },
-      { t: 'item', label: S.redoLabel ? `${t('a.mn.redo')}: ${S.redoLabel}` : t('a.mn.redo'), glyph: G.redo, kbd: 'Ctrl+Shift+Z', disabled: !S.canRedo, act: () => void A.redo() },
+      { t: 'item', label: S.undoLabel ? `${t('a.mn.undo')}: ${stepName(S.undoLabel)}` : t('a.mn.undo'), title: S.undoLabel ?? undefined, glyph: G.undo, kbd: 'Ctrl+Z', disabled: !S.canUndo, act: () => void A.undo() },
+      { t: 'item', label: S.redoLabel ? `${t('a.mn.redo')}: ${stepName(S.redoLabel)}` : t('a.mn.redo'), title: S.redoLabel ?? undefined, glyph: G.redo, kbd: 'Ctrl+Y', disabled: !S.canRedo, act: () => void A.redo() },
+      { t: 'item', label: t('a.mn.undoHistory'), glyph: G.history, title: t('a.mn.undoHistoryTip'), act: toggleHistory },
       { t: 'sep' },
       { t: 'item', label: t('a.mn.cut'), glyph: G.cut, kbd: 'Ctrl+X', disabled: none(), act: A.cut },
       { t: 'item', label: t('a.mn.copy'), glyph: G.copy, kbd: 'Ctrl+C', disabled: none(), act: A.copy },
@@ -592,6 +613,7 @@ function MenuBar() {
     ['a.mn.view', () => [
       { t: 'item', label: t('a.mn.browser'), glyph: panels.browser, kbd: 'Alt+F8', checked: U.pickOpen, act: () => setU('pickOpen', !U.pickOpen) },
       { t: 'item', label: t('a.mn.mixer'), glyph: panels.mixer, kbd: 'F9', checked: !U.mixMin, act: toggleMixer },
+      { t: 'item', label: t('a.mn.history'), glyph: panels.history, checked: U.historyOpen, act: toggleHistory },
       { t: 'item', label: t('a.mn.mixMax'), checked: U.mixView, title: t('a.mn.mixMaxTip'), act: toggleMixView },
       { t: 'item', label: t('a.mn.rack'), glyph: panels.rack, kbd: 'F6', checked: !!U.rackWin, act: toggleRackShown },
       { t: 'item', label: t('a.mn.roll'), glyph: panels.roll, kbd: 'F7', checked: !!U.rollWin, act: toggleRollShown },
@@ -599,6 +621,7 @@ function MenuBar() {
         { t: 'sec', label: t('a.mn.rack') }, ...dockMenu('rack'),
         { t: 'sec', label: t('a.mn.roll') }, ...dockMenu('roll'),
         { t: 'sec', label: t('a.mn.mixer') }, ...dockMenu('mix'),
+        { t: 'sec', label: t('a.mn.history') }, ...dockMenu('history'),
         { t: 'sep' },
         { t: 'item', label: t('a.mn.layoutReset'), title: t('a.mn.layoutResetTip'), act: resetLayout },
       ] },
@@ -750,7 +773,7 @@ const shortcuts = (): [string, string][] => [
   [t('a.sc.stretchMode'), 'Shift+M'],
   [t('a.sc.34'), 'Shift + ← →'],
   [t('a.sc.35'), 'Shift + ↑ ↓'],
-  [t('a.sc.36'), 'Ctrl+Z · Ctrl+Shift+Z'],
+  [t('a.sc.36'), 'Ctrl+Z · Ctrl+Y · Ctrl+Shift+Z'],
   [t('a.sc.37'), t('a.sc.38')],
   [t('a.sc.39'), t('a.sc.40')],
   [t('a.sc.41'), t('a.sc.14')],

@@ -27,9 +27,10 @@ export const [hosts, setHosts] = createSignal<Partial<Record<PaneId, HTMLElement
 
 interface Pop { w: Window; host: HTMLElement; stop: () => void }
 const pops = new Map<PaneId, Pop>();
-/** Set by docking.ts (the panel's open state and its close action; imported this way to avoid a cycle). */
-const panes: { open: (id: PaneId) => boolean; close: (id: PaneId) => void; name: (id: PaneId) => string } = {
-  open: () => false, close: () => {}, name: id => id,
+/** Set by docking.ts (the panel's open state and its close action; imported this way to avoid a cycle).
+ *  `dock` re-docks a panel that has no floating form — the history panel's recovery when a window is refused. */
+const panes: { open: (id: PaneId) => boolean; close: (id: PaneId) => void; name: (id: PaneId) => string; dock: (id: PaneId) => void } = {
+  open: () => false, close: () => {}, name: id => id, dock: () => {},
 };
 export function bindPanes(p: typeof panes) {
   Object.assign(panes, p);
@@ -41,6 +42,9 @@ export function bindPanes(p: typeof panes) {
         if (!openWindow(id)) {
           // the window did not open (a browser blocking it, an old webview): the panel stays in the main window
           removeDetached(id);
+          // the history panel has no floating form in the main window: dock it, or its open flag
+          // would show nothing at all
+          if (id === 'history') panes.dock(id);
           say(t('b.dk.detachFailed', { name: panes.name(id) }));
         }
       } else if (!want && pops.has(id)) closeWindow(id);
@@ -52,7 +56,7 @@ const winName = (id: PaneId) => 'synkopa-' + id;
 /** The input a dialog in the main window keeps from a detached window. */
 const BLOCKED = ['pointerdown', 'mousedown', 'pointerup', 'click', 'dblclick', 'auxclick', 'contextmenu', 'wheel', 'keydown', 'keyup'] as const;
 /** A new window's size when the panel has never been detached: its floating size in the main window. */
-const DEFAULT: Record<PaneId, { w: number; h: number }> = { rack: { w: 720, h: 420 }, roll: { w: 1100, h: 620 }, mix: { w: 1100, h: 460 } };
+const DEFAULT: Record<PaneId, { w: number; h: number }> = { rack: { w: 720, h: 420 }, roll: { w: 1100, h: 620 }, mix: { w: 1100, h: 460 }, history: { w: 340, h: 560 } };
 
 /** Screen coordinates at or below this are a minimized window's parking spot, not a place. */
 const MINIMIZED = -30000;
