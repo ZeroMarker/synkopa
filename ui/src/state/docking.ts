@@ -111,9 +111,16 @@ export function openHistory() {
 export function closeHistory() { setU('historyOpen', false); }
 export function toggleHistory() { if (paneOpen('history')) closeHistory(); else openHistory(); }
 /** View → Reset window layout: the first-launch layout (the Mixer docked at the bottom, the pattern windows floating). */
+/** Show or hide the Playlist workspace; in Mix view, return to arrange with the Playlist shown. */
+export function togglePlaylist() {
+  if (leaveMixView()) { setU('playlistOpen', true); return; }
+  setU('playlistOpen', !U.playlistOpen);
+}
+
+/** Reset every panel to its default dock edge and size. */
 export function resetLayout() {
   leaveMixView();
-  setU({ dock: defaultDock(), paneSize: defaultSizes(), dockHome: defaultHomes(), detached: [], mixMin: false, historyOpen: false, pickOpen: true });
+  setU({ dock: defaultDock(), paneSize: defaultSizes(), dockHome: defaultHomes(), detached: [], mixMin: false, historyOpen: false, pickOpen: true, playlistOpen: true });
   say(t('b.dk.reset'));
 }
 
@@ -162,7 +169,7 @@ const rectOf = (el: Element | null): Rect | null => {
 };
 /** The guides for the layout on screen now (the dragged panel already floats, so it is not among them). */
 function readGuides(id: PaneId): Guide[] {
-  const stage = rectOf(document.querySelector('.stage')), center = rectOf(document.querySelector('.workrow > .plwrap'));
+  const stage = rectOf(document.querySelector('.stage')), center = rectOf(document.querySelector('.workrow > .plslot, .workrow > .plwrap'));
   const row = rectOf(document.querySelector('.workrow')), col = rectOf(document.querySelector('.workcol'));
   if (!stage || !center || !row || !col) return [];
   const panes: PaneRect[] = [];

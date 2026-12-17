@@ -25,6 +25,8 @@ const [clockPorts, setClockPorts] = createSignal<string[]>([]);
 export const midiOutputs = outs;
 export const midiClockPorts = clockPorts;
 export const midiHeld = held;
+/** Clear any held MIDI keys (e.g. on panic / Stop sound, where note-offs may never arrive). */
+export function clearMidiHeld() { setHeld([]); }
 export const midiFollow = follow;
 /** How hard the last key was struck (1..127, before the velocity curve); null = no key since the app started. */
 const [lastHit, setLastHit] = createSignal<number | null>(null);
@@ -101,7 +103,7 @@ export function heldClears(beforeId: string | null, st: MidiStatus | null): bool
 /** What the toolbar shows for the held keys: nothing held → null; one → its name ("C4");
  * a chord it knows → the chord ("Cmaj7"); anything else → the lowest key and how many more ("C4+2"). */
 export function heldLabel(keys: readonly number[]): { text: string; chord: boolean } | null {
-  const uniq = [...new Set(keys)];
+  const uniq = [...new Set(keys)].sort((a, b) => a - b);
   if (!uniq.length) return null;
   if (uniq.length === 1) return { text: keyName(uniq[0]), chord: false };
   const name = chordName(uniq);

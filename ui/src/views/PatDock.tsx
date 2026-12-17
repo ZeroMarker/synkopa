@@ -23,6 +23,7 @@ import { MixDockPane } from './Mixer';
 import { HistoryDockPane } from './HistoryPane';
 import { PianoRoll } from './PianoRoll';
 import { Playlist } from './Playlist';
+import { PlaylistBackdrop } from './PlaylistBackdrop';
 import { guardKeys, useSize } from './patternShared';
 import { WinControls } from './PanelFrame';
 import { PanelBoundary, WindowBoundary } from '../ui/PanelBoundary';
@@ -146,7 +147,14 @@ export function Workspace() {
         <Show when={U.pickOpen}><Browser /></Show>
         {/* left strips: the outermost first, each with its splitter on the Playlist side */}
         <For each={keys(left()).reverse()}>{k => <Strip k={k} splitFirst={false} />}</For>
-        <PanelBoundary name={t('d.ui.pn.playlist')}><Playlist /></PanelBoundary>
+        <div class="plslot">
+          <div class={['plinner', { away: !U.playlistOpen }]} inert={!U.playlistOpen} aria-hidden={!U.playlistOpen ? 'true' : undefined}>
+            <PanelBoundary name={t('d.ui.pn.playlist')}><Playlist /></PanelBoundary>
+          </div>
+          <Show when={!U.playlistOpen}>
+            <PlaylistBackdrop />
+          </Show>
+        </div>
         <For each={keys(right())}>{k => <Strip k={k} splitFirst />}</For>
       </div>
       <For each={keys(bottom())}>{k => <Strip k={k} splitFirst />}</For>
