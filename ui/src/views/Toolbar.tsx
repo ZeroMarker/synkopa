@@ -39,6 +39,9 @@ import { heldLabel, midiFlash, midiHeld, midiStatus } from '../state/midi';
 import { track } from '../ui/drag';
 import { addFrameTask } from '../ui/frameLoop';
 import { Icon } from '../ui/icons';
+import { autoValueText, isPluginTarget, normalize, readTarget, targetAlive, targetLabel } from '../lib/automation';
+import { automateLastTweaked } from '../state/automation';
+import { lastTweaked } from '../state/lastTweaked';
 import { UpdateChip } from './Updates';
 import { GenerateChip } from './GenerateDialog';
 import { AskButton, AskSlot, askChatGPT } from './Ask';
@@ -66,6 +69,46 @@ export const TOOLS: [Tool, string, TranslationKey][] = [
 export const TOOL_HINT: Record<Tool, TranslationKey> = { draw: 'a.tb.hint_draw', paint: 'a.tb.hint_paint', erase: 'a.tb.hint_erase', mute: 'a.tb.hint_mute', slip: 'a.tb.hint_slip', slice: 'a.tb.hint_slice', select: 'a.tb.hint_select' };
 
 const clampBpm = (v: number) => clamp(Math.round(v * 100) / 100, 20, 999);
+
+/**
+ * "Last tweaked" (issue #360): the control the user touched last — a knob, a fader, a plugin
+ * parameter (also one moved in the plugin's own window) — ready to become an automation clip,
+ * like FL's Tools → Last tweaked. It sits in the status line beside the status text
+ * (miskibin's review of this PR). Nothing tweaked yet: nothing shows (the control appears at
+ * the first tweak, and disappears again if what it belonged to is deleted). A click or a
+ * right-click opens its menu; Ctrl+Shift+E creates the clip without it.
+ */
+function LastTweakedChip() {
+  const lt = () => lastTweaked();
+  // the item is the issue's "shows which control" answer: its label, at its current value
+  const label = () => lt() ? targetLabel(S.project, S.catalog, lt()!.target, lt()!.paramLabel) : '';
+  const alive = () => !!lt() && targetAlive(S.project, lt()!.target, S.catalog);
+  const value = () => {
+    const l = lt();
+    if (!l) return '';
+    // a plugin parameter's value only the plugin knows (normalised: a percentage); the rest the project knows
+    if (l.current != null && isPluginTarget(l.target)) return Math.round(l.current * 100) + '%';
+    const cur = readTarget(S.project, l.target);
+    return cur == null ? '' : autoValueText(S.project, S.catalog, l.target, normalize(S.project, S.catalog, l.target, cur));
+  };
+  const menu = (x: number, y: number) => {
+    const shown = lt(); // the menu names what it shows: bind the act to that record, not to a later poll note
+    openMenu(x, y, [
+      { t: 'title', label: label() },
+      { t: 'item', label: t('a.au.lastCreate'), kbd: 'Ctrl+Shift+E', disabled: !alive(), title: alive() ? undefined : t('a.au.lastGoneTip'), act: () => void automateLastTweaked(shown ?? undefined) },
+    ], 190);
+  };
+  return (
+    <Show when={lt() && alive()}>
+      <button type="button" class="loopText lastTwd" title={t('a.au.lastTip', { name: label() })} aria-haspopup="menu"
+        aria-label={t('a.au.lastTip', { name: label() })}
+        onClick={e => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); menu(r.left, r.bottom + 4); }}
+        onContextMenu={e => { e.preventDefault(); menu(e.clientX, e.clientY); }}>
+        {t('a.au.lastTag')} {label()} {value()}
+      </button>
+    </Show>
+  );
+}
 const METRONOME_SOUNDS: [MetronomeSound, TranslationKey][] = [
   ['classic', 'a.tb.metroClassic'], ['wood', 'a.tb.metroWood'], ['softPulse', 'a.tb.metroSoftPulse'],
 ];
@@ -324,6 +367,8 @@ export function Toolbar() {
             </>}>
               <PreviewLine />
             </Show>
+            {/* Last tweaked (issue #360), beside the status text: what the maintainer's review asked for */}
+            <LastTweakedChip />
             <Show when={U.alt}><span class="offgrid">OFF GRID</span></Show>
             {/* Record armed: where the recording goes (the first free track, a new one, the looping pattern) */}
             <Show when={T().rec}>
@@ -627,6 +672,8 @@ function MenuBar() {
       { t: 'sep' },
       { t: 'item', label: t('a.pl.smartTracks'), title: t('a.pl.smartTracksTip'), act: () => A.smartOrganizeTracks() },
       { t: 'sub', label: t('a.mk.menu'), items: markerItems() },
+      // FL's Tools → Last tweaked → Create automation clip: what the toolbar's Last tweaked item holds
+      { t: 'item', label: t('a.au.lastCreateMenu'), kbd: 'Ctrl+Shift+E', title: t('a.au.lastNone'), disabled: !lastTweaked(), act: () => void automateLastTweaked() },
     ]],
     ['a.mn.view', () => [
       { t: 'item', label: t('a.mn.browser'), glyph: panels.browser, kbd: 'Alt+F8', checked: U.pickOpen, act: () => setU('pickOpen', !U.pickOpen) },
@@ -789,6 +836,7 @@ const shortcuts = (): [string, string][] => [
   [t('a.sc.mkJump'), 'Alt + ← → · Alt+Num / *'],
   [t('a.sc.mkStrip'), t('a.sc.mkStripKeys')],
   [t('a.mn.metro'), 'Ctrl+M'],
+  [t('a.au.lastCreateMenu'), 'Ctrl+Shift+E'],
   [t('a.sc.stretchMode'), 'Shift+M'],
   [t('a.sc.34'), 'Shift + ← →'],
   [t('a.sc.35'), 'Shift + ↑ ↓'],
