@@ -10,6 +10,9 @@ import { be } from './api/backend';
 import { baseName } from './lib/format';
 import { isProjectPath } from './lib/paths';
 import { typingIn } from './lib/keys';
+import { eventAs, pluginWindowKeys, remap } from './lib/keymap';
+import { prefs } from './state/prefs';
+import { projectNewDefault } from './state/startup';
 import { awayZone, releasesFocus } from './lib/focusZone';
 import { snapRes } from './lib/snap';
 import * as A from './state/actions';
@@ -46,7 +49,7 @@ import { ProjectInfo } from './views/ProjectInfo';
 import { midiStatus, startMidi } from './state/midi';
 import { maintainTransportLearn, startMidiTransport } from './state/midiTransport';
 import { cancelCcLearn, ccLearning, startCcLearn } from './state/ccLearn';
-import { pluginKeyEvent, releaseAll, setTypingOn, syncTypingToPlugins, typingDown, typingOn, typingUp } from './state/typingKeys';
+import { isTypingKey, pluginKeyEvent, releaseAll, setTypingOn, syncTypingToPlugins, typingDown, typingOn, typingUp } from './state/typingKeys';
 import { chanWin, closeChannelWindow, toggleChannelWindow } from './views/ChannelWindow';
 import { channels } from './state/pattern';
 import { MusicDialog } from './views/MusicDialog';
@@ -182,7 +185,7 @@ function typingTarget() {
 /** The keyboard is in a pattern window (Channel Rack, Piano roll): its own keys win over the playlist's. */
 const patWinFocused = () => !!focusedEl()?.closest?.('.patwin');
 
-function onKey(e: KeyboardEvent) {
+function onKey(e: KeyboardEvent, remapped = false) {
   if (U.openingProject) { e.preventDefault(); return; }
   if (e.key === 'Alt') { e.preventDefault(); if (!U.alt) setU('alt', true); return; }
   // a modal dialog has the keyboard: Tab, Esc and its own keys are its business (ui/modal.ts)
@@ -205,6 +208,14 @@ function onKey(e: KeyboardEvent) {
     return openSampleSearch();
   }
   if (typingIn(e.target as HTMLElement)) return;
+  // the keys moved in Settings → Keyboard (#723): a key bound to a command reads as that command's
+  // default key, so every rule below applies to it; a default key whose command moved does nothing.
+  // The typing keyboard keeps its keys while it is on
+  if (!remapped && !isTypingKey(e)) {
+    const r = remap(e, prefs().keys);
+    if (r === 'swallow') { e.preventDefault(); return; }
+    if (r !== 'pass') return onKey(eventAs(e, r.combo), true);
+  }
   if (e.code === 'Space') {
     e.preventDefault();
     // Space must not press the focused button; but a pattern window keeps the keyboard (its
@@ -217,7 +228,9 @@ function onKey(e: KeyboardEvent) {
   if (m && !e.shiftKey && !e.altKey && e.code === 'KeyT') { e.preventDefault(); return setTypingOn(!typingOn()); }
   // FL's "Stop sound" (panic): stop, and cut every tail still ringing
   if (m && !e.shiftKey && !e.altKey && e.code === 'KeyH') { e.preventDefault(); return void (U.playing || U.patPlaying ? A.stop().then(() => A.silence()) : A.silence()); }
-  if (typingDown(e, typingTarget)) return;
+  // a key moved onto a command never plays a note: its release would reach the typing keyboard
+  // under the physical key, not the translated one, and leave the note held
+  if (!remapped && typingDown(e, typingTarget)) return;
   if (e.key === 'Escape') {
     if (U.menu) return closeMenu();
     // MIDI learn armed (after the menu: Esc closes the menu first, then the learn)
@@ -313,7 +326,7 @@ function onKey(e: KeyboardEvent) {
   if (m && k === 'z') { e.preventDefault(); return void (e.shiftKey ? A.redo() : A.undo()); }
   if (m && k === 'y') { e.preventDefault(); return void A.redo(); }
   // FL: Ctrl+N saves a new version (Beat → Beat_2) and carries on there; a new project is Ctrl+Shift+N
-  if (m && k === 'n') { e.preventDefault(); return void (e.shiftKey ? A.projectNew() : A.projectSave(false, true)); }
+  if (m && k === 'n') { e.preventDefault(); return void (e.shiftKey ? projectNewDefault() : A.projectSave(false, true)); }
   if (m && k === 'o') { e.preventDefault(); return void A.projectOpen(); }
   if (m && k === 's') { e.preventDefault(); return void A.projectSave(e.shiftKey); }
   if (m && e.shiftKey && k === 'r') { e.preventDefault(); return setU('exportOpen', true); }
@@ -412,6 +425,8 @@ export function App() {
   // bindings. ONE watcher in the component body (effects cannot be created inside onMount),
   // so no writer of the field can bypass it and none double-sends
   watch(() => U.selCh, id => { void be().setSelectedChannel(id ?? null).catch(() => {}); });
+  // a moved Play / stop, Save or window key works from a focused plugin window too (#723)
+  watch(() => prefs().keys, keys => { void be().pluginHostKeys(pluginWindowKeys(keys)).catch(() => {}); });
   watch([() => U.midiMaps, () => S.revision, ccLearning], ([open, , parameter]) => maintainTransportLearn(open, !!parameter));
   onMount(() => {
     startMidi();
