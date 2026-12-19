@@ -4,6 +4,20 @@ What changed in each release of Synkopa (called WAVE up to 0.9.21). The newest v
 shown in the app after an update and is published as the release notes (see
 `docs/releasing.md`). Write for musicians: what you can do now, not how it works inside.
 
+## 0.9.64 — 2026-12-19
+
+### Added
+
+- **Patcher.** Add it to a Mixer insert to split a sound into parallel effects on one map. Keep a clean signal beside a driven copy, or filter just the branch that goes to reverb. Drag cables to connect effects and set the level of each branch.
+- **Remap core shortcuts** in Settings → Keyboard for transport, editing and views. Menus and command search show your new keys.
+- **Start the way you like.** Choose what opens at startup, set a default template for new projects, and choose how many empty effect slots the Mixer shows.
+- **Automate the last control you touched.** Turn a knob or fader, even in a plugin window, then click its name and value in the status line or press Ctrl+Shift+E to make an automation clip.
+
+### Fixed
+
+- **Fit long songs in the Playlist.** Fit song (Shift+4) and the overview can zoom out far enough to show the entire arrangement.
+- **Exports default to Song when the Playlist has clips**, even when you were editing in Pattern mode. If an instrument that plays live cannot load for export after a retry, Synkopa names it instead of silently omitting its part. Exported video visuals also account for effect latency.
+
 ## 0.9.63 — 2026-12-18
 
 ### Fixed
@@ -106,7 +120,6 @@ shown in the app after an update and is published as the release notes (see
 
 ### Added
 
-- **Last tweaked.** Turn any knob, fader or plugin parameter — even inside the plugin's own window — and the top bar shows what you touched last. Click it (or press Ctrl+Shift+E) to make an automation clip from that control at its current value.
 - **Hybrid 2.0.** Layer the synth with your own sample, a Synkopa instrument or one of 24 built-in textures. Play the recording straight or turn it into a cloud of grains, then shape both layers with the XY pad.
 - **Plugin isolation.** Choose **Run in a separate process** for a troublesome plugin to help keep your session running if it crashes. Synkopa remembers the choice on this computer.
 - **Night Tram** is the new demo song, with guitar and rock drums at 91 BPM. Both Night Tram and OBSIDIAN 2093 are under File → Open recent. Help → Guided start walks you through your first beat.
