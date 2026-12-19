@@ -1453,9 +1453,18 @@ export function applyKeyToTune(root: number, minor: boolean, targetFxId?: Id | '
 }
 
 // ---------- view ----------
-/** Playlist zoom limits, px per beat (at the most, a 16th is 256 px: detailed drum editing, as in FL Studio). */
-export const BW_MIN = 4, BW_MAX = 1024;
-export function zoomAt(f: number) { setU('bw', clamp(U.bw * f, BW_MIN, BW_MAX)); }
+/**
+ * Playlist zoom limits, px per beat (at the most, a 16th is 256 px: detailed drum editing, as in
+ * FL Studio). BW_MIN is the usual floor; the Playlist goes below it as far as a long song needs
+ * to be seen whole (Fit song, the overview), never below BW_FLOOR.
+ */
+export const BW_MIN = 4, BW_MAX = 1024, BW_FLOOR = 0.05;
+/** As far out as the Playlist zooms now (it sets this while it is shown: lower for a long song). */
+let bwFloor: () => number = () => BW_MIN;
+export function setZoomFloor(f: (() => number) | null) { bwFloor = f ?? (() => BW_MIN); }
+/** Ctrl+= / Ctrl+− and the View menu: as far out as the Playlist's own steps go (a long song
+ *  below BW_MIN); a step out never pulls a view that is further out back in. */
+export function zoomAt(f: number) { setU('bw', clamp(U.bw * f, Math.min(bwFloor(), U.bw), BW_MAX)); }
 export function setSnap(v: number) {
   setU('snap', v);
   say(v < 0 ? t('d.act.snapauto', { name: snapName(snapRes(-1, U.bw)) }) : t('d.act.snap', { name: snapName(v) }));
