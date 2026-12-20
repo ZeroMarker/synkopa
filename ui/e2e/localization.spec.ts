@@ -3,6 +3,8 @@ import { expect, test } from './fixtures';
 for (const [language, name, label] of [['de', 'Deutsch', 'Sprache'], ['ru', 'Русский', 'Язык'], ['es', 'Español', 'Idioma']]) {
   for (const width of [960, 1600]) {
     test(`${name} fits the settings and menus at ${width}px and survives a restart`, async ({ app }, testInfo) => {
+      // reloading the app costs a second cold page load, which can take 20 s+ on a CI runner
+      test.slow();
       await app.setViewportSize({ width, height: width === 960 ? 600 : 900 });
       await app.getByRole('menuitem', { name: 'File', exact: true }).click();
       await app.getByRole('menuitem', { name: 'Settings…', exact: true }).click();

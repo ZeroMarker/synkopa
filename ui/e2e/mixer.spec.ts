@@ -53,9 +53,19 @@ test.describe('Mixer', () => {
     const id = before[1];
     // a press in the Mixer gives it the keyboard: Alt+→ is its key now, not the next marker's
     await app.locator(`.strip[data-ins="${id}"] .nmrow`).click();
+    // the move animates (a short slide). It lasts 140 ms, which a slow runner can miss by
+    // sampling getAnimations(), so record the animations the strips start instead.
+    await app.evaluate(() => {
+      const w = window as unknown as { insertAnims: string[] };
+      w.insertAnims = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (this: Element, frames, opts) {
+        if (typeof opts === 'object' && opts?.id && this.matches(`.strip[data-ins]`)) w.insertAnims.push(`${(this as HTMLElement).dataset.ins}:${opts.id}`);
+        return animate.call(this, frames, opts);
+      };
+    });
     await app.keyboard.press('Alt+ArrowRight');
-    // the move animates (a short slide: checked at once, it lasts 140 ms), and settles back in place
-    expect(await app.locator(`.strip[data-ins="${id}"]`).evaluate(el => el.getAnimations().some(a => a.id === 'insert-order'))).toBe(true);
+    await expect.poll(() => app.evaluate(() => (window as unknown as { insertAnims: string[] }).insertAnims)).toContain(`${id}:insert-order`);
     await pollEngine(app, order).toEqual([before[0], before[2], id, ...before.slice(3)]);
     // the strip shows its new number (its place), and the readout says where it went (not a marker jump)
     await expect(app.locator('.striprow > .strip[data-ins]').nth(2)).toHaveAttribute('data-ins', String(id));

@@ -1,6 +1,8 @@
 import { expect, test } from './fixtures';
 
 test('Recent lists used samples rather than previews, newest first, and survives reload', async ({ app }, testInfo) => {
+  // reloading the app costs a second cold page load, which can take 20 s+ on a CI runner
+  test.slow();
   const browser = app.locator('.browser');
   await browser.getByRole('button', { name: 'LIBRARY', exact: true }).click();
   const search = browser.getByRole('textbox', { name: 'Search samples' });

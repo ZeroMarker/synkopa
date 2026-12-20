@@ -72,6 +72,8 @@ test.describe('Transport', () => {
   });
 
   test('right-click changes the metronome sound and remembers it across reloads', async ({ app }) => {
+    // reloading the app costs a second cold page load, which can take 20 s+ on a CI runner
+    test.slow();
     const metro = app.locator('.metrobtn');
     const classic = app.getByRole('menuitemcheckbox', { name: 'Classic' });
     const wood = app.getByRole('menuitemcheckbox', { name: 'Wood' });

@@ -53,6 +53,8 @@ for (const theme of ['dark', 'light']) {
 }
 
 test('Restart to update restarts into the new version and shows what is new', async ({ page }) => {
+  // reloading the app costs a second cold page load, which can take 20 s+ on a CI runner
+  test.slow();
   await boot(page, { width: 1366, height: 768 });
   await page.getByRole('button', { name: 'Restart to update' }).click({ timeout: 30_000 });
   await expect(page.getByRole('dialog', { name: /What.s new/ })).toBeVisible({ timeout: 30_000 });

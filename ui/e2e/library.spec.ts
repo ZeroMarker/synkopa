@@ -78,6 +78,8 @@ test('Library collapse all closes the tree, clears search and remembers the clos
 });
 
 test('Instrument samples stay behind one disclosure, including after a kit is installed', async ({ app }) => {
+  // reloading the app costs a second cold page load, which can take 20 s+ on a CI runner
+  test.slow();
   const browser = app.locator('.browser');
   await browser.getByRole('button', { name: 'LIBRARY', exact: true }).click();
   const section = browser.getByRole('button', { name: 'Instrument samples', exact: true });

@@ -12,6 +12,8 @@ const openKeyboard = async (app: import('@playwright/test').Page) => {
 };
 
 test('a shortcut moves to a new key, keeps its rules there, and is kept after a restart', async ({ app }) => {
+  // reloading the app costs a second cold page load, which can take 20 s+ on a CI runner
+  test.slow();
   const settings = await openKeyboard(app);
   const note = settings.getByRole('status');
   // Play / stop → K
