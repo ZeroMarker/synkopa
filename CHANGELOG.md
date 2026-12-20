@@ -4,6 +4,18 @@ What changed in each release of Synkopa (called WAVE up to 0.9.21). The newest v
 shown in the app after an update and is published as the release notes (see
 `docs/releasing.md`). Write for musicians: what you can do now, not how it works inside.
 
+## 0.9.65 — 2026-12-20
+
+### Added
+
+- **Effects for every Synkopa Instrument.** Each instrument now has **Space**, **Body** and **Ensemble** knobs beside its artwork, preset for that instrument: room or hall, warmth and weight, and a stereo widening that stays mono-safe. Switching instruments loads its preset; projects saved earlier open dry. Every knob can be automated or mapped to a MIDI CC, and a double-click restores the preset value. The panel is more compact, with the recording credits under ⓘ.
+
+### Fixed
+
+- **Exports no longer drop the intro of instruments that load in the background** (Kontakt and other samplers). Before the song starts, Synkopa waits until each plugin instrument actually sounds, showing *Waiting for plugin instruments to load…*; you can cancel during the wait. Applies to audio, stems, video and the command line.
+- **Back-to-back notes of the same pitch all sound on plugin instruments** such as Vital: the second note was sometimes silenced. As in FL Studio, a note now ends where the next note of its key starts.
+- **Submenus that open to the left sit flush against their row**, so the pointer can reach them, also under UI zoom.
+
 ## 0.9.64 — 2026-12-19
 
 ### Added
