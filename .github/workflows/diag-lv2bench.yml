@@ -18,11 +18,13 @@ jobs:
           lv2ls | wc -l
           dpkg -l | grep -E 'lsp-plugins-lv2|swh-lv2|x42-plugins|lilv' | grep '^ii' || true
           lv2bench --version || true
+          echo "--- lv2bench help (noble options) ---"
+          lv2bench -h 2>&1 || true
       - name: Reference host bench (all plugins, timeout 300)
         run: |
           set +e
           lv2ls > /tmp/lv2ls.txt 2>/dev/null
-          stdbuf -oL -eL timeout -k 10 300 lv2bench -n 4800 -s 1 > /tmp/bench.log 2>&1
+          stdbuf -oL -eL timeout -k 10 300 lv2bench -b 512 -n 4800 > /tmp/bench.log 2>&1
           echo "lv2bench all exit: $?"
           echo "bench lines: $(wc -l < /tmp/bench.log)"
           echo "--- tail ---"
@@ -40,7 +42,7 @@ jobs:
             http://lsp-plug.in/plugins/lv2/room_builder_mono \
             http://gareus.org/oss/lv2/tuna#two; do
             echo "=== $uri"
-            stdbuf -oL -eL timeout -k 5 60 lv2bench -n 4800 -s 1 "$uri" > /tmp/one.log 2>&1
+            stdbuf -oL -eL timeout -k 5 60 lv2bench -b 512 -n 4800 "$uri" > /tmp/one.log 2>&1
             echo "exit: $? lines: $(wc -l < /tmp/one.log)"
             grep -F "$uri" /tmp/one.log || tail -n 5 /tmp/one.log
           done
