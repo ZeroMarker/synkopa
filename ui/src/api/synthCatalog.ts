@@ -13565,7 +13565,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.195,
         0.131,
         0.065,
-        -0.0,
+        0.0,
         -0.065,
         -0.131,
         -0.195,
@@ -13663,7 +13663,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.104,
         0.069,
         0.034,
-        -0.0,
+        0.0,
         -0.034,
         -0.069,
         -0.104,
@@ -13861,7 +13861,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.544,
         0.46,
         0.34,
-        -0.0,
+        0.0,
         -0.34,
         -0.46,
         -0.544,
@@ -14357,7 +14357,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.501,
         0.46,
         0.403,
-        -0.0,
+        0.0,
         -0.403,
         -0.46,
         -0.501,
@@ -14705,7 +14705,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
     ],
     [
       [
-        -0.0,
+        0.0,
         0.004,
         -0.027,
         0.321,
@@ -15101,7 +15101,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
     ],
     [
       [
-        -0.0,
+        0.0,
         0.065,
         0.131,
         0.195,
@@ -15199,7 +15199,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.065
       ],
       [
-        -0.0,
+        0.0,
         0.054,
         0.107,
         0.16,
@@ -15297,7 +15297,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.054
       ],
       [
-        -0.0,
+        0.0,
         0.042,
         0.083,
         0.125,
@@ -15395,7 +15395,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.042
       ],
       [
-        -0.0,
+        0.0,
         0.043,
         0.083,
         0.125,
@@ -15493,7 +15493,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.042
       ],
       [
-        -0.0,
+        0.0,
         0.019,
         0.035,
         0.053,
@@ -15888,7 +15888,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
     [
       [
         0.0,
-        -0.0,
+        0.0,
         -0.001,
         -0.001,
         -0.001,
@@ -15991,7 +15991,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.002,
         0.002,
         0.001,
-        -0.0,
+        0.0,
         -0.002,
         -0.005,
         -0.007,
@@ -16033,7 +16033,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.933,
         0.972,
         0.895,
-        -0.0,
+        0.0,
         -0.895,
         -0.972,
         -0.933,
@@ -16229,7 +16229,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.516,
         0.512,
         0.615,
-        -0.0,
+        0.0,
         -0.615,
         -0.512,
         -0.516,
@@ -17407,7 +17407,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.053,
         -0.032,
         -0.022,
-        -0.0,
+        0.0,
         0.022,
         0.032,
         0.053,
@@ -18095,7 +18095,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.298,
         -0.192,
         -0.104,
-        -0.0,
+        0.0,
         0.104,
         0.193,
         0.298,
@@ -18245,7 +18245,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
     ],
     [
       [
-        -0.0,
+        0.0,
         0.122,
         0.241,
         0.353,
@@ -18343,7 +18343,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.122
       ],
       [
-        -0.0,
+        0.0,
         0.143,
         0.281,
         0.41,
@@ -18441,7 +18441,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.143
       ],
       [
-        -0.0,
+        0.0,
         0.206,
         0.399,
         0.571,
@@ -18539,7 +18539,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.206
       ],
       [
-        -0.0,
+        0.0,
         0.308,
         0.581,
         0.793,
@@ -18637,7 +18637,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.308
       ],
       [
-        -0.0,
+        0.0,
         0.445,
         0.792,
         0.975,
@@ -18735,7 +18735,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.445
       ],
       [
-        -0.0,
+        0.0,
         0.607,
         0.961,
         0.945,
@@ -18833,7 +18833,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.607
       ],
       [
-        -0.0,
+        0.0,
         0.774,
         0.983,
         0.532,
@@ -18931,7 +18931,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.774
       ],
       [
-        -0.0,
+        0.0,
         0.917,
         0.747,
         -0.239,
@@ -19177,7 +19177,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.192,
         -0.166,
         -0.144,
-        -0.0,
+        0.0,
         0.144,
         0.166,
         0.192,
@@ -19373,7 +19373,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.099,
         -0.074,
         -0.052,
-        -0.0,
+        0.0,
         0.052,
         0.074,
         0.099,
@@ -22223,7 +22223,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.056,
         0.037,
         0.019,
-        -0.0,
+        0.0,
         -0.019,
         -0.037,
         -0.056,
@@ -22321,7 +22321,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.06,
         0.04,
         0.02,
-        -0.0,
+        0.0,
         -0.02,
         -0.04,
         -0.06,
@@ -22419,7 +22419,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.066,
         0.044,
         0.022,
-        -0.0,
+        0.0,
         -0.022,
         -0.044,
         -0.066,
@@ -22517,7 +22517,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.078,
         0.052,
         0.026,
-        -0.0,
+        0.0,
         -0.026,
         -0.052,
         -0.078,
@@ -22615,7 +22615,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.093,
         0.062,
         0.031,
-        -0.0,
+        0.0,
         -0.031,
         -0.062,
         -0.093,
@@ -22713,7 +22713,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.104,
         0.07,
         0.035,
-        -0.0,
+        0.0,
         -0.035,
         -0.07,
         -0.104,
@@ -22811,7 +22811,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.107,
         0.072,
         0.036,
-        -0.0,
+        0.0,
         -0.036,
         -0.072,
         -0.107,
@@ -22909,7 +22909,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.078,
         0.052,
         0.026,
-        -0.0,
+        0.0,
         -0.026,
         -0.052,
         -0.078,
@@ -22961,7 +22961,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
     ],
     [
       [
-        -0.0,
+        0.0,
         0.095,
         0.188,
         0.278,
@@ -23059,7 +23059,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.095
       ],
       [
-        -0.0,
+        0.0,
         0.124,
         0.245,
         0.36,
@@ -23157,7 +23157,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.124
       ],
       [
-        -0.0,
+        0.0,
         0.159,
         0.311,
         0.452,
@@ -23255,7 +23255,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.159
       ],
       [
-        -0.0,
+        0.0,
         0.198,
         0.385,
         0.553,
@@ -23353,7 +23353,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.198
       ],
       [
-        -0.0,
+        0.0,
         0.242,
         0.466,
         0.657,
@@ -23451,7 +23451,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.242
       ],
       [
-        -0.0,
+        0.0,
         0.29,
         0.551,
         0.759,
@@ -23549,7 +23549,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.29
       ],
       [
-        -0.0,
+        0.0,
         0.343,
         0.639,
         0.853,
@@ -23647,7 +23647,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         -0.343
       ],
       [
-        -0.0,
+        0.0,
         0.399,
         0.726,
         0.931,
@@ -23795,7 +23795,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.124,
         0.081,
         0.039,
-        -0.0,
+        0.0,
         -0.039,
         -0.081,
         -0.124,
@@ -23893,7 +23893,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.119,
         0.077,
         0.036,
-        -0.0,
+        0.0,
         -0.036,
         -0.077,
         -0.119,
@@ -24089,7 +24089,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.106,
         0.065,
         0.027,
-        -0.0,
+        0.0,
         -0.027,
         -0.065,
         -0.106,
@@ -24187,7 +24187,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.096,
         0.056,
         0.02,
-        -0.0,
+        0.0,
         -0.02,
         -0.056,
         -0.096,
@@ -24285,7 +24285,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.082,
         0.043,
         0.01,
-        -0.0,
+        0.0,
         -0.01,
         -0.043,
         -0.082,
@@ -24383,7 +24383,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.064,
         0.027,
         -0.002,
-        -0.0,
+        0.0,
         0.002,
         -0.027,
         -0.064,
@@ -24481,7 +24481,7 @@ export const SYNTH_CATALOG: SynthCatalog = {
         0.043,
         0.007,
         -0.017,
-        -0.0,
+        0.0,
         0.017,
         -0.007,
         -0.043,

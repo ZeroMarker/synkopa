@@ -75,7 +75,7 @@ impl ClassId {
     pub(crate) fn from_tuid(tuid: &TUID) -> Self {
         let mut bytes = [0_u8; 16];
         for (out, raw) in bytes.iter_mut().zip(tuid.iter()) {
-            *out = *raw as u8;
+            *out = raw.to_ne_bytes()[0];
         }
         Self(bytes)
     }
@@ -439,7 +439,7 @@ pub(crate) fn enter_com_apartment() {
 /// A NUL-terminated `char8` array, lossily: a vendor string with invalid UTF-8
 /// degrades to mojibake rather than hiding the plugin.
 pub(crate) fn c_string_to_string(raw: &[char8]) -> String {
-    let bytes: Vec<u8> = raw.iter().take_while(|byte| **byte != 0).map(|byte| *byte as u8).collect();
+    let bytes: Vec<u8> = raw.iter().take_while(|byte| **byte != 0).map(|byte| byte.to_ne_bytes()[0]).collect();
     String::from_utf8_lossy(&bytes).trim().to_owned()
 }
 

@@ -107,6 +107,49 @@ jobs:
           WAVE_REQUIRE_PLUGIN_GUI: ${{ env.REQUIRE_PLUGIN_GUI || '1' }}
           WAVE_VST3_TEST_INSTRUMENT: ${{ github.workspace }}/app/resources/plugins/WAVE Demo Synth.vst3
 
+  linux-arm64:
+    name: Linux ARM64 — lints and workspace tests
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "clippy" }
+      - uses: Swatinem/rust-cache@v2
+      - name: System libraries (ALSA, WebKitGTK)
+        run: bash .github/scripts/apt-install.sh libasound2-dev libjack-jackd2-dev libdbus-1-dev libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - name: LV2 (lilv and plugins)
+        run: |
+          if bash .github/scripts/apt-install.sh liblilv-0-0 lilv-utils swh-lv2 x42-plugins lsp-plugins-lv2; then
+            lv2ls | wc -l
+          else
+            echo "::warning::LV2 test plugins could not be downloaded (Ubuntu mirror down): the LV2 tests are skipped in this run"
+            echo "REQUIRE_LV2=0" >> "$GITHUB_ENV"
+            echo "REQUIRE_PLUGIN_GUI=0" >> "$GITHUB_ENV"
+          fi
+      - name: Plugin windows (Xvfb, DPF plugins)
+        run: |
+          bash .github/scripts/apt-install.sh xvfb
+          if bash .github/scripts/apt-install.sh dpf-plugins-vst3; then
+            ls /usr/lib/vst3 | head
+          else
+            echo "::warning::DPF test plugins could not be downloaded (Ubuntu mirror down): the plugin-window tests are skipped in this run"
+            echo "REQUIRE_PLUGIN_GUI=0" >> "$GITHUB_ENV"
+          fi
+      - name: Comma-decimal locale (de_DE.UTF-8)
+        run: bash .github/scripts/apt-install.sh locales && sudo locale-gen de_DE.UTF-8
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Synkopa Demo Synth
+        run: node scripts/build-demo-synth.mjs --debug
+      - run: xvfb-run -a -s "-screen 0 1600x900x24" cargo test --workspace
+        env:
+          WAVE_REQUIRE_LV2: ${{ env.REQUIRE_LV2 || '1' }}
+          WAVE_REQUIRE_X11: "1"
+          WAVE_REQUIRE_PLUGIN_GUI: ${{ env.REQUIRE_PLUGIN_GUI || '1' }}
+          WAVE_VST3_TEST_INSTRUMENT: ${{ github.workspace }}/app/resources/plugins/WAVE Demo Synth.vst3
+
   playwright:
     name: Linux — UI end-to-end (Playwright ${{ matrix.shard }}/2)
     strategy:

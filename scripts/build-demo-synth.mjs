@@ -16,12 +16,13 @@ const out = at >= 0 && args[at + 1] ? resolve(args[at + 1]) : join(root, 'app', 
 
 // The bundle keeps its file name from before the rename: projects store the module's path.
 const name = 'WAVE Demo Synth';
+const linuxArch = { x64: 'x86_64-linux', arm64: 'aarch64-linux' }[process.arch];
 const layout = {
   win32: { arch: 'x86_64-win', built: 'wave_demo_synth.dll', ext: '.vst3' },
   darwin: { arch: 'MacOS', built: 'libwave_demo_synth.dylib', ext: '' },
-  linux: { arch: 'x86_64-linux', built: 'libwave_demo_synth.so', ext: '.so' },
+  linux: linuxArch ? { arch: linuxArch, built: 'libwave_demo_synth.so', ext: '.so' } : null,
 }[process.platform];
-if (!layout) throw new Error(`Unsupported VST3 build platform: ${process.platform}`);
+if (!layout) throw new Error(`Unsupported VST3 build platform: ${process.platform}/${process.arch}`);
 
 const cargo = spawnSync('cargo', ['build', '--locked', '-p', 'wave-demo-synth', ...(debug ? [] : ['--release'])], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
 if (cargo.status !== 0) process.exit(cargo.status ?? 1);

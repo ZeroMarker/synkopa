@@ -25,8 +25,10 @@ const CRASH_AT_EXIT: &str = "WAVE_VST3_FIXTURE_CRASH_AT_EXIT";
 
 #[cfg(windows)]
 const LAYOUT: (&str, &str, &str) = ("x86_64-win", "wave_vst3_fixture.dll", "vst3");
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 const LAYOUT: (&str, &str, &str) = ("x86_64-linux", "libwave_vst3_fixture.so", "so");
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+const LAYOUT: (&str, &str, &str) = ("aarch64-linux", "libwave_vst3_fixture.so", "so");
 
 /// Build the fixture and return its library.
 fn build_fixture() -> PathBuf {

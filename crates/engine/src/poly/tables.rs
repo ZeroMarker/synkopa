@@ -477,7 +477,17 @@ impl Bank {
                 (0..frames(w))
                     .map(|f| {
                         let t = self.table(w, f, 0);
-                        (0..points).map(|i| (read(t, i as f32 / points as f32) * 1000.0).round() / 1000.0).collect()
+                        (0..points)
+                            .map(|i| {
+                                let v = (read(t, i as f32 / points as f32) * 1000.0).round() / 1000.0;
+                                // Avoid `-0.0` differences across x86_64 and aarch64 FFT rounding.
+                                if v == 0.0 {
+                                    0.0
+                                } else {
+                                    v
+                                }
+                            })
+                            .collect()
                     })
                     .collect()
             })

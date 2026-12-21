@@ -179,7 +179,55 @@ fn state_round_trips_and_survives_a_sample_rate_change() {
 /// comes back.
 /// Calf Vinyl 0.90.3 (Ubuntu 24.04): segfaults in `lv2bench` as well. ZamEQ2 4.2: NaN from a
 /// quiet sine at its defaults, its VST3 build too (the engine silences non-finite effect output).
-const KNOWN_CRASHING: &[&str] = &["http://calf.sourceforge.net/plugins/Vinyl", "urn:zamaudio:ZamEQ2"];
+/// swh-lv2 Chebstortion (Ubuntu 24.04 aarch64): NaN from a quiet sine at its defaults.
+/// LSP 1.2.14 (Ubuntu 24.04 aarch64): its file-loading plugins (impulse responses/reverb,
+/// multisamplers, room builder, samplers, triggers) hang in `cleanup()` when the restored
+/// instance is dropped (worker joined and deactivated, then `lilv_instance_free` never
+/// returns); x42's tuna#two hangs in `instantiate` instead.
+const KNOWN_CRASHING: &[&str] = &[
+    "http://calf.sourceforge.net/plugins/Vinyl",
+    "urn:zamaudio:ZamEQ2",
+    #[cfg(target_arch = "aarch64")]
+    "http://plugin.org.uk/swh-plugins/chebstortion",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/impulse_responses_mono",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/impulse_responses_stereo",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/impulse_reverb_mono",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/impulse_reverb_stereo",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/multisampler_x12_do",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/multisampler_x12",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/multisampler_x24_do",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/multisampler_x24",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/multisampler_x48_do",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/multisampler_x48",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/room_builder_mono",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/room_builder_stereo",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/sampler_mono",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/sampler_stereo",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/trigger_midi_mono",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/trigger_midi_stereo",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/trigger_mono",
+    #[cfg(target_arch = "aarch64")]
+    "http://lsp-plug.in/plugins/lv2/trigger_stereo",
+    #[cfg(target_arch = "aarch64")]
+    "http://gareus.org/oss/lv2/tuna#two",
+];
 
 #[test]
 fn every_installed_effect_processes_the_test_signal_and_round_trips_its_state() {

@@ -15,8 +15,10 @@ use wave_vst3::testing::{instantiate_effect, scan_roots};
 
 #[cfg(windows)]
 const LAYOUT: (&str, &str, &str) = ("x86_64-win", "wave_vst3_fixture.dll", "vst3");
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 const LAYOUT: (&str, &str, &str) = ("x86_64-linux", "libwave_vst3_fixture.so", "so");
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+const LAYOUT: (&str, &str, &str) = ("aarch64-linux", "libwave_vst3_fixture.so", "so");
 
 fn build_fixture() -> PathBuf {
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
