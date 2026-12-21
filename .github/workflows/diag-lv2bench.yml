@@ -1,0 +1,46 @@
+name: Diag LV2Bench Noble ARM64
+
+on:
+  push:
+    branches: [diag/lv2bench-noble]
+  workflow_dispatch:
+
+jobs:
+  diag:
+    name: lv2bench on ubuntu-24.04-arm
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LV2 plugins (noble versions)
+        run: |
+          bash .github/scripts/apt-install.sh liblilv-0-0 lilv-utils swh-lv2 x42-plugins lsp-plugins-lv2
+          lv2ls | wc -l
+          dpkg -l | grep -E 'lsp-plugins-lv2|swh-lv2|x42-plugins|lilv' | grep '^ii' || true
+          lv2bench --version || true
+      - name: Reference host bench (all plugins, timeout 300)
+        run: |
+          set +e
+          lv2ls > /tmp/lv2ls.txt 2>/dev/null
+          stdbuf -oL -eL timeout -k 10 300 lv2bench -n 4800 -s 1 > /tmp/bench.log 2>&1
+          echo "lv2bench all exit: $?"
+          echo "bench lines: $(wc -l < /tmp/bench.log)"
+          echo "--- tail ---"
+          tail -n 30 /tmp/bench.log
+          echo "--- candidate plugins in bench output ---"
+          grep -E 'impulse_responses|impulse_reverb|multisampler|room_builder|sampler_|trigger|tuna' /tmp/bench.log || echo "(none found in bench output)"
+      - name: Per-plugin bench attempts (representatives)
+        run: |
+          set +e
+          for uri in \
+            http://lsp-plug.in/plugins/lv2/impulse_responses_mono \
+            http://lsp-plug.in/plugins/lv2/multisampler_x12 \
+            http://lsp-plug.in/plugins/lv2/sampler_mono \
+            http://lsp-plug.in/plugins/lv2/trigger_mono \
+            http://lsp-plug.in/plugins/lv2/room_builder_mono \
+            http://gareus.org/oss/lv2/tuna#two; do
+            echo "=== $uri"
+            stdbuf -oL -eL timeout -k 5 60 lv2bench -n 4800 -s 1 "$uri" > /tmp/one.log 2>&1
+            echo "exit: $? lines: $(wc -l < /tmp/one.log)"
+            grep -F "$uri" /tmp/one.log || tail -n 5 /tmp/one.log
+          done
